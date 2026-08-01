@@ -1,0 +1,32 @@
+CC = g++
+CFLAGS = -Wall -g -pedantic -Wextra -std=c++20
+
+INCLUDEDIR = -I./include -I./src
+LIBDIR = -L./lib
+LDFLAGS = -lm
+
+SRC = $(wildcard src/*.cpp)
+OUT = build/*/** serial output.csv
+
+# map:
+#   src/file.cpp → build/src/file.o
+#   main.cpp     → build/main.o
+OBJ = $(patsubst %.cpp, build/%.o, $(filter %.cpp,$(SRC)))
+OBJ += $(patsubst %.c, build/%.o, $(filter %.c,$(SRC)))
+
+.PHONY: all clean
+
+all: main
+
+%: $(OBJ)
+	$(CC) $(CFLAGS) $^ -o $@ $(LIBDIR) $(LDFLAGS)
+
+# C++ compilation
+build/%.o: %.cpp
+	$(CC) $(CFLAGS) $(INCLUDEDIR) -c $< -o $@
+
+build/%.o: %.c
+	gcc -g -c $(INCLUDEDIR) $< -o $@
+
+clean:
+	rm $(OUT)
