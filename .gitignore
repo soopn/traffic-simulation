@@ -1,4 +1,6 @@
 compile_commands.json
-build/*/**
-output.csv
+
 serial
+output.csv
+build/*/**
+*.gif
