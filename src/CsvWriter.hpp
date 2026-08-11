@@ -1,5 +1,6 @@
 #pragma once
 #include <fstream>
+#include <ostream>
 
 class CsvWriter
 {
@@ -12,6 +13,12 @@ public:
 	 * @param words string of words to write to file
 	 */
 	void w(const char* words);
+	template <typename First, typename... Rest>
+	void w(const First& first, const Rest&... rest)
+	{
+		outFile << first;
+		((outFile << ',' << rest), ...);
+	}
 	/**
 	 * @brief writes to csv file, ending in newline
 	 *
@@ -19,6 +26,14 @@ public:
 	 * desired
 	 */
 	void wl(const char* line);
+
+	template <typename First, typename... Strings>
+	void wl(First arg, const Strings&... rest)
+	{
+		outFile << arg << ",";
+		w(rest...);
+		outFile << std::endl;
+	}
 
 private:
 	std::ofstream outFile;
