@@ -15,20 +15,9 @@ const double MODEL_EXP = 4.f;
 const uint64_t END_TIME = 100;
 
 uint64_t timestamp = 0;
-int dt = 1;
-const double START_POSITIONS[] = {0.0f,
-								  100.0f,
-								  200.0f,
-								  300.0f,
-								  400.0f,
-								  500.0f,
-								  600.0f,
-								  700.0f,
-								  800.0f,
-								  900.0f};
-const double START_VELOCITIES[] = {
-	20.0f, 20.0f, 20.0f, 20.0f, 20.0f, 20.0f, 20.0f, 20.0f, 20.0f, 00.0f};
+const int dt = 1;
 
+CarState init_cars();
 double model_desired_gap(double velocity, double deltaVelocity);
 double model_idm(double velocity, double deltaVelocity, double gap);
 void write_car_data(CsvWriter& csv,
@@ -42,19 +31,7 @@ int main(int argc, char* argv[])
 	// For logging and visualising
 	CsvWriter csv = CsvWriter(OUT_FILE);
 
-	// Initialisation
-	CarState cars = {.position = std::vector<double>(),
-					 .velocity = std::vector<double>(),
-					 .acceleration = std::vector<double>()};
-	cars.position.reserve(NUM_CARS);
-	cars.velocity.reserve(NUM_CARS);
-	cars.acceleration.reserve(NUM_CARS);
-
-	for (int i = 0; i < NUM_CARS; i++) {
-		cars.position.push_back(START_POSITIONS[i]);
-		cars.velocity.push_back(START_VELOCITIES[i]);
-		cars.acceleration.push_back(0.f);
-	}
+	CarState cars = init_cars();
 	write_car_data(
 		csv, timestamp, cars.position, cars.velocity, cars.acceleration);
 
@@ -96,6 +73,24 @@ int main(int argc, char* argv[])
 	}
 
 	return 0;
+}
+
+CarState init_cars()
+{
+	CarState cars = {.position = std::vector<double>(),
+					 .velocity = std::vector<double>(),
+					 .acceleration = std::vector<double>()};
+	cars.position.reserve(NUM_CARS);
+	cars.velocity.reserve(NUM_CARS);
+	cars.acceleration.reserve(NUM_CARS);
+
+	for (int i = 0; i < NUM_CARS; i++) {
+		cars.position.push_back(100.f * i);
+		cars.velocity.push_back(20.f * 1);
+		cars.acceleration.push_back(0.f);
+	}
+
+	return cars;
 }
 
 double model_desired_gap(double velocity, double deltaVelocity)
