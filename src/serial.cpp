@@ -12,7 +12,7 @@ const double TARGET_VELOCITY = 30.f;
 const double MIN_GAP = 2.f;
 const double MIN_TIME = 1.f;
 const double MODEL_EXP = 4.f;
-const uint64_t END_TIME = 100'000;
+const uint64_t END_TIME = 100;
 
 uint64_t timestamp = 0;
 int dt = 1;
@@ -27,7 +27,7 @@ const double START_POSITIONS[] = {0.0f,
 								  800.0f,
 								  900.0f};
 const double START_VELOCITIES[] = {
-	20.0f, 20.0f, 20.0f, 20.0f, 20.0f, 20.0f, 20.0f, 20.0f, 20.0f, 20.0f};
+	20.0f, 20.0f, 20.0f, 20.0f, 20.0f, 20.0f, 20.0f, 20.0f, 20.0f, 00.0f};
 
 double model_desired_gap(double velocity, double deltaVelocity);
 double model_idm(double velocity, double deltaVelocity, double gap);
@@ -59,13 +59,20 @@ int main(int argc, char* argv[])
 		csv, timestamp, cars.position, cars.velocity, cars.acceleration);
 
 	while (timestamp < END_TIME) {
+		timestamp += dt;
 
 		// free car
 		cars.acceleration[NUM_CARS - 1] =
 			MAX_ACCELERATION *
 			(1 - pow(cars.velocity[NUM_CARS - 1] / TARGET_VELOCITY, MODEL_EXP));
+		cars.velocity[NUM_CARS - 1] += cars.acceleration[NUM_CARS - 1] * dt;
+		if (cars.velocity[NUM_CARS - 1] < 0.f)
+			cars.velocity[NUM_CARS - 1] = 0.f;
 
-		for (int i = 0; i < NUM_CARS - 1; i++) {
+		cars.position[NUM_CARS - 1] += cars.velocity[NUM_CARS - 1] * dt;
+
+		// follower cars
+		for (int i = NUM_CARS - 2; i >= 0; i--) {
 			// double curPosition = cars.position[i];
 			// double curAcceleration = cars.acceleration[i];
 			double curVelocity = cars.velocity[i];
@@ -86,7 +93,6 @@ int main(int argc, char* argv[])
 
 		write_car_data(
 			csv, timestamp, cars.position, cars.velocity, cars.acceleration);
-		timestamp += dt;
 	}
 
 	return 0;
@@ -119,7 +125,6 @@ void write_car_data(CsvWriter& csv,
 					std::vector<double>& accelerations)
 {
 	for (int i = 0; i < NUM_CARS; i++) {
-		// std::cout << velocities[i] << ", " << positions[i] << "\n";
 		csv.wl(timestamp, i, velocities[i], positions[i]);
 	}
 }
