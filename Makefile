@@ -16,9 +16,9 @@ OBJ += $(patsubst %.c, build/%.o, $(filter %.c,$(SRC)))
 
 .PHONY: all clean
 
-all: main
+all: serial
 
-%: $(OBJ)
+serial: $(OBJ)
 	$(CC) $(CFLAGS) $^ -o $@ $(LIBDIR) $(LDFLAGS)
 
 # C++ compilation
