@@ -14,12 +14,16 @@ OUT = build/*/** serial output.csv
 OBJ = $(patsubst %.cpp, build/%.o, $(filter %.cpp,$(SRC)))
 OBJ += $(patsubst %.c, build/%.o, $(filter %.c,$(SRC)))
 
-.PHONY: all clean
+.PHONY: all clean visual
 
 all: serial
 
 serial: $(OBJ)
 	$(CC) $(CFLAGS) $^ -o $@ $(LIBDIR) $(LDFLAGS)
+
+visual:
+	python visualiser.py 100
+	sxiv -a traffic.gif
 
 # C++ compilation
 build/%.o: %.cpp
