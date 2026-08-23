@@ -59,3 +59,46 @@ void Common::merge_sort(std::vector<int>& array,
 
 	merge(array, left, mid, right, cars);
 }
+
+void Common::heapify(std::vector<int>& array,
+					 int n,
+					 int i,
+					 const CarState& cars)
+{
+	int largest = i;
+
+	int l = 2 * i + 1;
+	int r = 2 * i + 2;
+
+	// Compare vehicle positions, not vehicle IDs
+	if (l < n && cars.position[array[l]] > cars.position[array[largest]]) {
+		largest = l;
+	}
+
+	if (r < n && cars.position[array[r]] > cars.position[array[largest]]) {
+		largest = r;
+	}
+
+	if (largest != i) {
+		std::swap(array[i], array[largest]);
+
+		heapify(array, n, largest, cars);
+	}
+}
+
+void Common::heap_sort(std::vector<int>& array, const CarState& cars)
+{
+	int n = static_cast<int>(array.size());
+
+	// Build max heap
+	for (int i = n / 2 - 1; i >= 0; --i) {
+		heapify(array, n, i, cars);
+	}
+
+	// Extract elements
+	for (int i = n - 1; i > 0; --i) {
+		std::swap(array[0], array[i]);
+
+		heapify(array, i, 0, cars);
+	}
+}
