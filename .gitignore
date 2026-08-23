@@ -4,3 +4,4 @@ serial
 output.csv
 build/*/**
 *.gif
+*.pdf
