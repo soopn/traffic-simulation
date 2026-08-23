@@ -1,5 +1,5 @@
 CC = g++
-CFLAGS = -Wall -g -pedantic -Wextra -std=c++20
+CFLAGS = -Wall -pedantic -Wextra -std=c++20 -o1
 
 INCLUDEDIR = -I./include -I./src
 LIBDIR = -L./lib
@@ -34,3 +34,8 @@ build/%.o: %.c
 
 clean:
 	rm $(OUT)
+
+prof: $(OBJ)
+	$(CC) $(CFLAGS) -pg $^ -o serial $(LIBDIR) $(LDFLAGS)
+	./serial
+	gprof ./serial gmon.out > ./profile
