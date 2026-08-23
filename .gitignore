@@ -5,3 +5,5 @@ output.csv
 build/*/**
 *.gif
 *.pdf
+
+gmon.out
