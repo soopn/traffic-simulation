@@ -11,9 +11,14 @@ void merge(std::vector<int>& array,
 		   int mid,
 		   int right,
 		   const CarState& cars);
+
 void merge_sort(std::vector<int>& array,
 				int left,
 				int right,
 				const CarState& cars);
+
+void heapify(std::vector<int>& array, int n, int i, const CarState& cars);
+
+void heap_sort(std::vector<int>& array, const CarState& cars);
 
 } // namespace Common

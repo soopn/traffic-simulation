@@ -1,4 +1,6 @@
+#include <iostream>
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
@@ -8,9 +10,12 @@
 #include <Common.hpp>
 
 const char* OUT_FILE = "output.csv";
-const uint64_t END_TIME = 100;
+const uint64_t END_TIME = 1000;
 
-const int NUM_CARS = 150;
+// #define MERGESORT_IMPLEMENTATION
+#define WRITE_TO_CSV
+
+const int NUM_CARS = 300;
 const int NUM_LANES = 4;
 const double MAX_ACCELERATION = 5.0f;
 const double TARGET_DECELERATION = 1.5f;
@@ -57,6 +62,7 @@ void main_loop(CarState& cars,
 
 int main(int argc, char* argv[])
 {
+
 	// For logging and visualising
 	CsvWriter csv = CsvWriter(OUT_FILE);
 
@@ -76,14 +82,35 @@ int main(int argc, char* argv[])
 		cars.lane.push_back(0);
 	}
 
+	// clang-format off
+    #ifdef WRITE_TO_CSV
 	write_car_data(
 		csv, timestamp, lanes, cars.position, cars.velocity, cars.acceleration);
+    #endif // WRITE_TO_CSV
+	// clang-format on
 
+	auto start = std::chrono::high_resolution_clock::now();
 	while (timestamp < END_TIME) {
 		main_loop(cars, lanes, laneChanges, csv);
-	}
 
+		// clang-format off
+        #ifdef WRITE_TO_CSV
+		write_car_data(csv,
+					   timestamp,
+					   lanes,
+					   cars.position,
+					   cars.velocity,
+					   cars.acceleration);
+        #endif // WRITE_TO_CSV
+		// clang-format on
+	}
+	auto end = std::chrono::high_resolution_clock::now();
+	std::chrono::duration<double> duration = end - start;
+
+	std::cout << "Runtime Loop Duration: " << duration.count() << " seconds"
+			  << std::endl;
 	return 0;
+	;
 }
 
 CarState init_cars()
@@ -248,10 +275,18 @@ void sort_lanes(std::vector<Lane>& lanes, const CarState& cars)
 {
 	for (auto& lane : lanes) {
 		if (lane.vehicles.size() > 1) {
+			// clang-format off
+            #ifdef MERGESORT_IMPLEMENTATION
 			Common::merge_sort(lane.vehicles,
 							   0,
 							   static_cast<int>(lane.vehicles.size()) - 1,
 							   cars);
+
+            #else
+			Common::heap_sort(lane.vehicles, cars);
+
+            #endif // !MERGESORT_IMPLEMENTATION
+			// clang-format on
 		}
 	}
 }
@@ -363,6 +398,4 @@ void main_loop(CarState& cars,
 	update_car_state(cars, lanes);
 
 	timestamp += dt;
-	write_car_data(
-		csv, timestamp, lanes, cars.position, cars.velocity, cars.acceleration);
 }
