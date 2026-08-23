@@ -1,22 +1,23 @@
-#include <CsvWriter.hpp>
-#include <CarState.hpp>
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
 #include <vector>
+#include <CsvWriter.hpp>
+#include <CarState.hpp>
+#include <Common.hpp>
 
 const char* OUT_FILE = "output.csv";
 const uint64_t END_TIME = 100;
 
-const int NUM_CARS = 100;
-const int NUM_LANES = 3;
-const double MAX_ACCELERATION = 3.0f;
+const int NUM_CARS = 150;
+const int NUM_LANES = 4;
+const double MAX_ACCELERATION = 5.0f;
 const double TARGET_DECELERATION = 1.5f;
-const double TARGET_VELOCITY = 30.f;
-const double MIN_GAP = 2.f;
+const double TARGET_VELOCITY = 50.f;
+const double MIN_GAP = 5.f;
 const double MIN_TIME = 1.f;
-const double MODEL_EXP = 4.f;
+const double MODEL_EXP = 3.f;
 const double POLITENESS = 0.5;
 const double LANE_CHANGE_THRESHOLD = 0.2;
 const double SAFE_BRAKING = 4.0;
@@ -44,16 +45,11 @@ void write_car_data(CsvWriter& csv,
 					const std::vector<double>& positions,
 					const std::vector<double>& velocities,
 					const std::vector<double>& accelerations);
-void merge(std::vector<int>& array,
-		   int left,
-		   int mid,
-		   int right,
-		   const CarState& cars);
-void merge_sort(std::vector<int>& array,
-				int left,
-				int right,
-				const CarState& cars);
 void sort_lanes(std::vector<Lane>& lanes, const CarState& cars);
+void apply_lane_changes(const LaneChange& change,
+						std::vector<Lane>& lanes,
+						CarState& cars);
+void update_car_state(CarState& cars, std::vector<Lane>& lanes);
 void main_loop(CarState& cars,
 			   std::vector<Lane>& lanes,
 			   std::vector<LaneChange>& laneChanges,
@@ -133,6 +129,7 @@ void write_car_data(CsvWriter& csv,
 	}
 }
 
+// TODO: make macro
 double model_desired_gap(double velocity, double deltaVelocity)
 {
 	return MIN_GAP + velocity * MIN_TIME +
@@ -140,6 +137,7 @@ double model_desired_gap(double velocity, double deltaVelocity)
 			   (2 * std::sqrt(MAX_ACCELERATION * TARGET_DECELERATION));
 }
 
+// TODO: make macro
 double model_idm(double velocity, double deltaVelocity, double gap)
 {
 	double desiredGap = model_desired_gap(velocity, deltaVelocity);
@@ -152,6 +150,7 @@ double model_idm(double velocity, double deltaVelocity, double gap)
 	return result;
 }
 
+// TODO: try macro
 double idm_acceleration(const CarState& cars, int vehicle, int leader)
 {
 	if (leader == -1) {
@@ -245,97 +244,69 @@ double mobil_gain(const CarState& cars,
 	return self_gain + POLITENESS * follower_effect;
 }
 
-void merge(
-	std::vector<int>& array, int left, int mid, int right, const CarState& cars)
-{
-	int n1 = mid - left + 1;
-	int n2 = right - mid;
-
-	std::vector<int> L(n1);
-	std::vector<int> R(n2);
-
-	for (int i = 0; i < n1; ++i)
-		L[i] = array[left + i];
-
-	for (int j = 0; j < n2; ++j)
-		R[j] = array[mid + 1 + j];
-
-	int i = 0;
-	int j = 0;
-	int k = left;
-
-	while (i < n1 && j < n2) {
-		if (cars.position[L[i]] <= cars.position[R[j]]) {
-			array[k] = L[i];
-			++i;
-		} else {
-			array[k] = R[j];
-			++j;
-		}
-
-		++k;
-	}
-
-	while (i < n1) {
-		array[k] = L[i];
-		++i;
-		++k;
-	}
-
-	while (j < n2) {
-		array[k] = R[j];
-		++j;
-		++k;
-	}
-}
-
-// TODO: compare with heap sort or some inplace sort
-// the heap will kill me
-void merge_sort(std::vector<int>& array,
-				int left,
-				int right,
-				const CarState& cars)
-{
-	if (left >= right)
-		return;
-
-	int mid = left + (right - left) / 2;
-
-	merge_sort(array, left, mid, cars);
-	merge_sort(array, mid + 1, right, cars);
-
-	merge(array, left, mid, right, cars);
-}
-
 void sort_lanes(std::vector<Lane>& lanes, const CarState& cars)
 {
 	for (auto& lane : lanes) {
 		if (lane.vehicles.size() > 1) {
-			merge_sort(lane.vehicles,
-					   0,
-					   static_cast<int>(lane.vehicles.size()) - 1,
-					   cars);
+			Common::merge_sort(lane.vehicles,
+							   0,
+							   static_cast<int>(lane.vehicles.size()) - 1,
+							   cars);
 		}
 	}
 }
 
-int binary_search(std::vector<int>& array, int value)
+void apply_lane_changes(const LaneChange& change,
+						std::vector<Lane>& lanes,
+						CarState& cars)
 {
-	int low = 0;
-	int high = array.size() - 1;
-	while (low <= high) {
-		int mid = low + (high - low) / 2;
+	std::vector<int>& from = lanes[change.from].vehicles;
+	std::vector<int>& to = lanes[change.to].vehicles;
 
-		if (array[mid] == value)
-			return mid;
+	// TODO: replace with linear find
+	auto it = std::find(from.begin(), from.end(), change.vehicle);
 
-		if (array[mid] < value)
-			low = mid + 1;
-		else
-			high = mid - 1;
+	if (it != from.end()) {
+		from.erase(it);
+		to.push_back(change.vehicle);
+
+		cars.lane[change.vehicle] = change.to;
+	}
+}
+
+void update_car_state(CarState& cars, std::vector<Lane>& lanes)
+{
+	// calculate IDM acceleration
+	for (int laneId = 0; laneId < NUM_LANES; ++laneId) {
+
+		const Lane& lane = lanes[laneId];
+
+		for (size_t k = 0; k < lane.vehicles.size(); ++k) {
+
+			int vehicle = lane.vehicles[k];
+
+			Neighbours neighbours = get_neighbours(lane, k);
+
+			cars.acceleration[vehicle] =
+				idm_acceleration(cars, vehicle, neighbours.leader);
+		}
 	}
 
-	return -1;
+	// update velocity
+	// TODO: unroll this
+	for (int i = 0; i < NUM_CARS; ++i) {
+
+		cars.velocity[i] += cars.acceleration[i] * dt;
+
+		if (cars.velocity[i] < 0.0)
+			cars.velocity[i] = 0.0;
+	}
+
+	// update position
+	// TODO: unroll and combine?
+	for (int i = 0; i < NUM_CARS; ++i) {
+		cars.position[i] += cars.velocity[i] * dt;
+	}
 }
 
 void main_loop(CarState& cars,
@@ -349,11 +320,13 @@ void main_loop(CarState& cars,
 	for (int laneId = 0; laneId < NUM_LANES; ++laneId) {
 		const Lane& lane = lanes[laneId];
 
+		// TODO: unroll this
 		for (size_t k = 0; k < lane.vehicles.size(); ++k) {
 
 			int vehicle = lane.vehicles[k];
 			Neighbours current = get_neighbours(lane, k);
 
+			// TODO: unroll this
 			for (int dir : {-1, 1}) {
 
 				int targetLane = laneId + dir;
@@ -382,53 +355,12 @@ void main_loop(CarState& cars,
 		}
 	}
 
-	// apply lane changes
 	for (const LaneChange& change : laneChanges) {
-
-		std::vector<int>& from = lanes[change.from].vehicles;
-		std::vector<int>& to = lanes[change.to].vehicles;
-
-		auto it = std::find(from.begin(), from.end(), change.vehicle);
-
-		if (it != from.end()) {
-			from.erase(it);
-			to.push_back(change.vehicle);
-
-			cars.lane[change.vehicle] = change.to;
-		}
+		apply_lane_changes(change, lanes, cars);
 	}
-
 	sort_lanes(lanes, cars);
 
-	// calculate IDM acceleration
-	for (int laneId = 0; laneId < NUM_LANES; ++laneId) {
-
-		const Lane& lane = lanes[laneId];
-
-		for (size_t k = 0; k < lane.vehicles.size(); ++k) {
-
-			int vehicle = lane.vehicles[k];
-
-			Neighbours neighbours = get_neighbours(lane, k);
-
-			cars.acceleration[vehicle] =
-				idm_acceleration(cars, vehicle, neighbours.leader);
-		}
-	}
-
-	// update velocity
-	for (int i = 0; i < NUM_CARS; ++i) {
-
-		cars.velocity[i] += cars.acceleration[i] * dt;
-
-		if (cars.velocity[i] < 0.0)
-			cars.velocity[i] = 0.0;
-	}
-
-	// update position
-	for (int i = 0; i < NUM_CARS; ++i) {
-		cars.position[i] += cars.velocity[i] * dt;
-	}
+	update_car_state(cars, lanes);
 
 	timestamp += dt;
 	write_car_data(
