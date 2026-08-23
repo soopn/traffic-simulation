@@ -4,16 +4,23 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
+#include <string>
 #include <vector>
 #include <CsvWriter.hpp>
 #include <CarState.hpp>
 #include <Common.hpp>
 
+struct Arguments
+{
+	int numLanes;
+	int numCars;
+};
+
 const char* OUT_FILE = "output.csv";
 const uint64_t END_TIME = 1000;
 
 // #define MERGESORT_IMPLEMENTATION
-#define WRITE_TO_CSV
+// #define WRITE_TO_CSV
 
 const int NUM_CARS = 300;
 const int NUM_LANES = 4;
@@ -112,6 +119,21 @@ int main(int argc, char* argv[])
 	;
 }
 
+Arguments parse_args(int argc, char* argv[])
+{
+	Arguments args;
+	if (argc == 1) {
+		args = {.numLanes = NUM_LANES, .numCars = NUM_CARS};
+
+	} else if (argc == 3) {
+		args = {.numLanes = std::stoi(argv[1]), .numCars = std::stoi(argv[2])};
+
+	} else
+		exit(-1);
+
+	return args;
+}
+
 CarState init_cars()
 {
 	CarState cars;
@@ -176,7 +198,7 @@ double model_idm(double velocity, double deltaVelocity, double gap)
 	return result;
 }
 
-// TODO: try macro
+// TODO: try macro?
 double idm_acceleration(const CarState& cars, int vehicle, int leader)
 {
 	if (leader == -1) {
@@ -191,6 +213,7 @@ double idm_acceleration(const CarState& cars, int vehicle, int leader)
 	return model_idm(cars.velocity[vehicle], dv, gap);
 }
 
+// TODO: try macro?
 Neighbours get_neighbours(const Lane& lane, size_t idx)
 {
 	Neighbours n;
@@ -200,6 +223,7 @@ Neighbours get_neighbours(const Lane& lane, size_t idx)
 	return n;
 }
 
+// TODO: maybe keep it sorted with data struct?
 Neighbours
 target_neighbours(const Lane& lane, const CarState& cars, double position)
 {
@@ -224,6 +248,7 @@ target_neighbours(const Lane& lane, const CarState& cars, double position)
 	return n;
 }
 
+// TODO: make macro
 bool mobil_safe(const CarState& cars, int vehicle, int newFollower)
 {
 	if (newFollower == -1)

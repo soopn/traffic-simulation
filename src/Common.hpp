@@ -4,8 +4,6 @@
 
 namespace Common {
 
-// TODO: compare with heap sort or some inplace sort
-// the heap will kill me
 void merge(std::vector<int>& array,
 		   int left,
 		   int mid,

@@ -9,9 +9,11 @@ void Common::merge(
 	std::vector<int> L(n1);
 	std::vector<int> R(n2);
 
+	// TODO: unroll this
 	for (int i = 0; i < n1; ++i)
 		L[i] = array[left + i];
 
+	// TODO: unroll this
 	for (int j = 0; j < n2; ++j)
 		R[j] = array[mid + 1 + j];
 
@@ -19,6 +21,7 @@ void Common::merge(
 	int j = 0;
 	int k = left;
 
+	// TODO: unroll this
 	while (i < n1 && j < n2) {
 		if (cars.position[L[i]] <= cars.position[R[j]]) {
 			array[k] = L[i];
@@ -31,12 +34,14 @@ void Common::merge(
 		++k;
 	}
 
+	// TODO: unroll this
 	while (i < n1) {
 		array[k] = L[i];
 		++i;
 		++k;
 	}
 
+	// TODO: unroll this
 	while (j < n2) {
 		array[k] = R[j];
 		++j;
@@ -91,11 +96,13 @@ void Common::heap_sort(std::vector<int>& array, const CarState& cars)
 	int n = static_cast<int>(array.size());
 
 	// Build max heap
+	// TODO: unroll this
 	for (int i = n / 2 - 1; i >= 0; --i) {
 		heapify(array, n, i, cars);
 	}
 
 	// Extract elements
+	// TODO: unroll this
 	for (int i = n - 1; i > 0; --i) {
 		std::swap(array[0], array[i]);
 
