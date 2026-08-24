@@ -1,14 +1,15 @@
 #include <iostream>
 #include <algorithm>
 #include <chrono>
-#include <cmath>
 #include <cstdint>
 #include <cstdlib>
 #include <string>
 #include <vector>
-#include <CsvWriter.hpp>
-#include <CarState.hpp>
-#include <Common.hpp>
+
+#include "CsvWriter.hpp"
+#include "CarState.hpp"
+#include "Common.hpp"
+#include "Model.hpp"
 
 struct Arguments
 {
@@ -16,41 +17,21 @@ struct Arguments
 	int numCars;
 };
 
-const char* OUT_FILE = "output.csv";
+const char* OUT_FILE = "output_macro.csv";
 const uint64_t END_TIME = 1000;
 
 // #define MERGESORT_IMPLEMENTATION
 // #define WRITE_TO_CSV
 
-const int NUM_CARS = 300;
+const int NUM_CARS = 150;
 const int NUM_LANES = 4;
-const double MAX_ACCELERATION = 5.0f;
-const double TARGET_DECELERATION = 1.5f;
-const double TARGET_VELOCITY = 50.f;
-const double MIN_GAP = 5.f;
-const double MIN_TIME = 1.f;
-const double MODEL_EXP = 3.f;
-const double POLITENESS = 0.5;
 const double LANE_CHANGE_THRESHOLD = 0.2;
-const double SAFE_BRAKING = 4.0;
 
 double timestamp = 0.0;
 const double dt = 0.1;
 
+Arguments parse_args(int argc, char* argv[]);
 CarState init_cars();
-double model_desired_gap(double velocity, double deltaVelocity);
-double model_idm(double velocity, double deltaVelocity, double gap);
-double idm_acceleration(const CarState& cars, int vehicle, int leader);
-Neighbours get_neighbours(const Lane& lane, size_t idx);
-Neighbours
-target_neighbours(const Lane& lane, const CarState& cars, double position);
-bool mobil_safe(const CarState& cars, int vehicle, int newFollower);
-double mobil_gain(const CarState& cars,
-				  int vehicle,
-				  int oldLeader,
-				  int oldFollower,
-				  int newLeader,
-				  int newFollower);
 void write_car_data(CsvWriter& csv,
 					uint64_t timestamp,
 					const std::vector<Lane>& lanes,
@@ -64,11 +45,13 @@ void apply_lane_changes(const LaneChange& change,
 void update_car_state(CarState& cars, std::vector<Lane>& lanes);
 void main_loop(CarState& cars,
 			   std::vector<Lane>& lanes,
-			   std::vector<LaneChange>& laneChanges,
-			   CsvWriter& csv);
+			   std::vector<LaneChange>& laneChanges);
 
 int main(int argc, char* argv[])
 {
+	const Arguments args = parse_args(argc, argv);
+	(void)args;
+
 	// For logging and visualising
 	CsvWriter csv = CsvWriter(OUT_FILE);
 
@@ -97,7 +80,7 @@ int main(int argc, char* argv[])
 
 	auto start = std::chrono::high_resolution_clock::now();
 	while (timestamp < END_TIME) {
-		main_loop(cars, lanes, laneChanges, csv);
+		main_loop(cars, lanes, laneChanges);
 
 		// clang-format off
         #ifdef WRITE_TO_CSV
@@ -177,124 +160,6 @@ void write_car_data(CsvWriter& csv,
 	}
 }
 
-// TODO: make macro
-double model_desired_gap(double velocity, double deltaVelocity)
-{
-	return MIN_GAP + velocity * MIN_TIME +
-		   (velocity * deltaVelocity) /
-			   (2 * std::sqrt(MAX_ACCELERATION * TARGET_DECELERATION));
-}
-
-// TODO: make macro
-double model_idm(double velocity, double deltaVelocity, double gap)
-{
-	double desiredGap = model_desired_gap(velocity, deltaVelocity);
-
-	double vFree =
-		MAX_ACCELERATION * (1 - pow(velocity / TARGET_VELOCITY, MODEL_EXP));
-	double vInteraction = -MAX_ACCELERATION * pow(desiredGap / gap, 2.f);
-	double result = vFree + vInteraction;
-
-	return result;
-}
-
-// TODO: try macro?
-double idm_acceleration(const CarState& cars, int vehicle, int leader)
-{
-	if (leader == -1) {
-		return MAX_ACCELERATION *
-			   (1.0 -
-				std::pow(cars.velocity[vehicle] / TARGET_VELOCITY, MODEL_EXP));
-	}
-
-	double gap = cars.position[leader] - cars.position[vehicle];
-	double dv = cars.velocity[vehicle] - cars.velocity[leader];
-
-	return model_idm(cars.velocity[vehicle], dv, gap);
-}
-
-// TODO: try macro?
-Neighbours get_neighbours(const Lane& lane, size_t idx)
-{
-	Neighbours n;
-	n.follower = (idx == 0) ? -1 : lane.vehicles[idx - 1];
-	n.leader = (idx + 1 >= lane.vehicles.size()) ? -1 : lane.vehicles[idx + 1];
-
-	return n;
-}
-
-// TODO: maybe keep it sorted with data struct?
-Neighbours
-target_neighbours(const Lane& lane, const CarState& cars, double position)
-{
-	Neighbours n{-1, -1};
-
-	for (size_t i = 0; i < lane.vehicles.size(); i++) {
-		int v = lane.vehicles[i];
-
-		if (cars.position[v] > position) {
-			n.leader = v;
-
-			if (i > 0)
-				n.follower = lane.vehicles[i - 1];
-
-			return n;
-		}
-	}
-
-	if (!lane.vehicles.empty())
-		n.follower = lane.vehicles.back();
-
-	return n;
-}
-
-// TODO: make macro
-bool mobil_safe(const CarState& cars, int vehicle, int newFollower)
-{
-	if (newFollower == -1)
-		return true;
-
-	double gap = cars.position[vehicle] - cars.position[newFollower];
-	double dv = cars.velocity[newFollower] - cars.velocity[vehicle];
-	double a = model_idm(cars.velocity[newFollower], dv, gap);
-
-	return a > -SAFE_BRAKING;
-}
-
-double mobil_gain(const CarState& cars,
-				  int vehicle,
-				  int oldLeader,
-				  int oldFollower,
-				  int newLeader,
-				  int newFollower)
-{
-	double a_old = idm_acceleration(cars, vehicle, oldLeader);
-	double a_new = idm_acceleration(cars, vehicle, newLeader);
-
-	double self_gain = a_new - a_old;
-	double follower_effect = 0.0;
-
-	if (newFollower != -1) {
-		double before = idm_acceleration(cars, newFollower, newLeader);
-
-		double after =
-			model_idm(cars.velocity[newFollower],
-					  cars.velocity[newFollower] - cars.velocity[vehicle],
-					  cars.position[vehicle] - cars.position[newFollower]);
-
-		follower_effect += after - before;
-	}
-
-	if (oldFollower != -1) {
-		double before = idm_acceleration(cars, oldFollower, vehicle);
-		double after = idm_acceleration(cars, oldFollower, oldLeader);
-
-		follower_effect += after - before;
-	}
-
-	return self_gain + POLITENESS * follower_effect;
-}
-
 void sort_lanes(std::vector<Lane>& lanes, const CarState& cars)
 {
 	for (auto& lane : lanes) {
@@ -344,10 +209,10 @@ void update_car_state(CarState& cars, std::vector<Lane>& lanes)
 
 			int vehicle = lane.vehicles[k];
 
-			Neighbours neighbours = get_neighbours(lane, k);
+			Neighbours neighbours = Model::get_neighbours(lane, k);
 
 			cars.acceleration[vehicle] =
-				idm_acceleration(cars, vehicle, neighbours.leader);
+				Model::idm_acceleration(cars, vehicle, neighbours.leader);
 		}
 	}
 
@@ -370,8 +235,7 @@ void update_car_state(CarState& cars, std::vector<Lane>& lanes)
 
 void main_loop(CarState& cars,
 			   std::vector<Lane>& lanes,
-			   std::vector<LaneChange>& laneChanges,
-			   CsvWriter& csv)
+			   std::vector<LaneChange>& laneChanges)
 {
 	laneChanges.clear();
 
@@ -383,7 +247,7 @@ void main_loop(CarState& cars,
 		for (size_t k = 0; k < lane.vehicles.size(); ++k) {
 
 			int vehicle = lane.vehicles[k];
-			Neighbours current = get_neighbours(lane, k);
+			Neighbours current = Model::get_neighbours(lane, k);
 
 			// TODO: unroll this
 			for (int dir : {-1, 1}) {
@@ -393,18 +257,18 @@ void main_loop(CarState& cars,
 				if (targetLane < 0 || targetLane >= NUM_LANES)
 					continue;
 
-				Neighbours target = target_neighbours(
+				Neighbours target = Model::target_neighbours(
 					lanes[targetLane], cars, cars.position[vehicle]);
 
-				if (!mobil_safe(cars, vehicle, target.follower))
+				if (!Model::mobil_safe(cars, vehicle, target.follower))
 					continue;
 
-				double gain = mobil_gain(cars,
-										 vehicle,
-										 current.leader,
-										 current.follower,
-										 target.leader,
-										 target.follower);
+				double gain = Model::mobil_gain(cars,
+												vehicle,
+												current.leader,
+												current.follower,
+												target.leader,
+												target.follower);
 
 				if (gain > LANE_CHANGE_THRESHOLD) {
 					laneChanges.push_back({vehicle, laneId, targetLane});
