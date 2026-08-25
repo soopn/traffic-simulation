@@ -6,7 +6,7 @@ LIBDIR = -L./lib
 LDFLAGS = -lm
 
 SRC = $(wildcard src/*.cpp)
-OUT = build/*/** serial output.csv
+OUT = build/*/** serial output.csv profile*
 
 # map:
 #   src/file.cpp → build/src/file.o
