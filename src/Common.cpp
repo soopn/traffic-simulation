@@ -9,11 +9,9 @@ void Common::merge(
 	std::vector<int> L(n1);
 	std::vector<int> R(n2);
 
-	// TODO: unroll this
 	for (int i = 0; i < n1; ++i)
 		L[i] = array[left + i];
 
-	// TODO: unroll this
 	for (int j = 0; j < n2; ++j)
 		R[j] = array[mid + 1 + j];
 
@@ -34,18 +32,17 @@ void Common::merge(
 		++k;
 	}
 
-	// TODO: unroll this
-	while (i < n1) {
-		array[k] = L[i];
-		++i;
-		++k;
+	while (i + 3 < n1) {
+		array[k++] = L[i++];
+		array[k++] = L[i++];
+		array[k++] = L[i++];
+		array[k++] = L[i++];
 	}
-
-	// TODO: unroll this
-	while (j < n2) {
-		array[k] = R[j];
-		++j;
-		++k;
+	while (j + 3 < n2) {
+		array[k++] = R[j++];
+		array[k++] = R[j++];
+		array[k++] = R[j++];
+		array[k++] = R[j++];
 	}
 }
 

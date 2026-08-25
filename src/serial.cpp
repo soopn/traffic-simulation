@@ -20,7 +20,7 @@ struct Arguments
 const char* OUT_FILE = "output_macro.csv";
 const uint64_t END_TIME = 1000;
 
-// #define MERGESORT_IMPLEMENTATION
+#define MERGESORT_IMPLEMENTATION
 // #define WRITE_TO_CSV
 
 const int NUM_CARS = 150;
