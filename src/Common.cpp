@@ -1,4 +1,25 @@
-#include <Common.hpp>
+#include "Common.hpp"
+#include <vector>
+
+// TODO: Try quicksort?
+
+/**
+ * @brief get the index of the car_id in the array
+ *
+ * @param vehicles array of car ids
+ * @param targetCarId desired car ID to be found
+ * @return index of the desired car
+ */
+int Common::find_vehicle(std::vector<int>& vehicles, int targetCarId)
+{
+	for (int i = 0; i < vehicles.size(); i++) {
+		if (vehicles[i] == targetCarId) {
+			return i;
+		}
+	}
+
+	return -1;
+}
 
 void Common::merge(
 	std::vector<int>& array, int left, int mid, int right, const CarState& cars)

@@ -4,6 +4,8 @@
 
 namespace Common {
 
+int find_vehicle(std::vector<int>& vehicles, int targetCarId);
+
 void merge(std::vector<int>& array,
 		   int left,
 		   int mid,

@@ -1,5 +1,4 @@
 #include <iostream>
-#include <algorithm>
 #include <chrono>
 #include <cstdint>
 #include <cstdlib>
@@ -17,7 +16,7 @@ struct Arguments
 	int numCars;
 };
 
-const char* OUT_FILE = "output_macro.csv";
+const char* OUT_FILE = "output.csv";
 const uint64_t END_TIME = 1000;
 
 #define MERGESORT_IMPLEMENTATION
@@ -98,8 +97,8 @@ int main(int argc, char* argv[])
 
 	std::cout << "Runtime Loop Duration: " << duration.count() << " seconds"
 			  << std::endl;
+
 	return 0;
-	;
 }
 
 Arguments parse_args(int argc, char* argv[])
@@ -187,11 +186,9 @@ void apply_lane_changes(const LaneChange& change,
 	std::vector<int>& from = lanes[change.from].vehicles;
 	std::vector<int>& to = lanes[change.to].vehicles;
 
-	// TODO: replace with linear find
-	auto it = std::find(from.begin(), from.end(), change.vehicle);
-
-	if (it != from.end()) {
-		from.erase(it);
+	int idx = Common::find_vehicle(from, change.vehicle);
+	if (idx != -1) {
+		from.erase(from.begin() + idx);
 		to.push_back(change.vehicle);
 
 		cars.lane[change.vehicle] = change.to;
