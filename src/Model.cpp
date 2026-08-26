@@ -1,20 +1,6 @@
 #include "Model.hpp"
 #include <cmath>
 
-const double MAX_ACCELERATION = 5.0f;
-const double TARGET_DECELERATION = 1.5f;
-const double TARGET_VELOCITY = 50.f;
-const double MIN_GAP = 5.f;
-const double MIN_TIME = 1.f;
-const double MODEL_EXP = 3.f;
-const double POLITENESS = 0.5;
-const double SAFE_BRAKING = 4.0;
-
-// WARN: macro is slower
-// #define model_desired_gap(velocity, deltaVelocity) \
-// 	(MIN_GAP + velocity * MIN_TIME +                                           \
-// 	 (velocity * deltaVelocity) /                                              \
-// 		 (2 * std::sqrt(MAX_ACCELERATION * TARGET_DECELERATION)))
 double Model::model_desired_gap(double velocity, double deltaVelocity)
 {
 	return MIN_GAP + velocity * MIN_TIME +
@@ -22,11 +8,6 @@ double Model::model_desired_gap(double velocity, double deltaVelocity)
 			   (2 * std::sqrt(MAX_ACCELERATION * TARGET_DECELERATION));
 }
 
-// WARN: macro is slower
-// #define model_idm(velocity, deltaVelocity, gap) \
-// 	MAX_ACCELERATION * (1 - pow(velocity / TARGET_VELOCITY, MODEL_EXP)) +      \
-// 		-MAX_ACCELERATION* pow(                                                \
-// 			model_desired_gap(velocity, deltaVelocity) / gap, 2.f)
 double Model::model_idm(double velocity, double deltaVelocity, double gap)
 {
 	double desiredGap = Model::model_desired_gap(velocity, deltaVelocity);
@@ -37,6 +18,13 @@ double Model::model_idm(double velocity, double deltaVelocity, double gap)
 	double result = vFree + vInteraction;
 
 	return result;
+}
+
+double Model::idm_acceleration_leader(const CarState& cars, int vehicle)
+{
+	return MAX_ACCELERATION *
+		   (1.0 -
+			std::pow(cars.velocity[vehicle] / TARGET_VELOCITY, MODEL_EXP));
 }
 
 // TODO: try macro?
