@@ -5,6 +5,14 @@
 #include <cstdint>
 #include <cstdlib>
 #include <vector>
+#include <string>
+#include <iostream>
+
+struct Arguments
+{
+	uint64_t numCars;
+	uint8_t numLanes;
+};
 
 const char* OUT_FILE = "output.csv";
 const uint64_t END_TIME = 100;
@@ -24,7 +32,8 @@ const double SAFE_BRAKING = 4.0;
 double timestamp = 0.0;
 const double dt = 0.1;
 
-CarState init_cars();
+Arguments parse_args(const int& argc, char** argv);
+CarState init_cars(Arguments args);
 double model_desired_gap(double velocity, double deltaVelocity);
 double model_idm(double velocity, double deltaVelocity, double gap);
 double idm_acceleration(const CarState& cars, int vehicle, int leader);
@@ -54,24 +63,25 @@ void merge_sort(std::vector<int>& array,
 				int right,
 				const CarState& cars);
 void sort_lanes(std::vector<Lane>& lanes, const CarState& cars);
-void main_loop(CarState& cars,
+void main_loop(const Arguments args,
+			   CarState& cars,
 			   std::vector<Lane>& lanes,
-			   std::vector<LaneChange>& laneChanges,
-			   CsvWriter& csv);
+			   std::vector<LaneChange>& laneChanges);
 
 int main(int argc, char* argv[])
 {
+	const Arguments args = parse_args(argc, argv);
+
 	// For logging and visualising
 	CsvWriter csv = CsvWriter(OUT_FILE);
 
-	CarState cars = init_cars();
+	CarState cars = init_cars(args);
 	std::vector<LaneChange> laneChanges;
 
-	std::vector<Lane> lanes;
-	lanes.reserve(NUM_LANES);
-
-	for (int i = 0; i < NUM_LANES; i++) {
-		lanes.emplace_back(std::vector<int>());
+	std::vector<Lane> lanes(NUM_LANES);
+	for (int i = 0; i < NUM_CARS; ++i) {
+		lanes[0].vehicles.push_back(i);
+		cars.lane[i] = 0;
 	}
 
 	// place all cars in lane 0
@@ -80,33 +90,47 @@ int main(int argc, char* argv[])
 		cars.lane.push_back(0);
 	}
 
-	write_car_data(
-		csv, timestamp, lanes, cars.position, cars.velocity, cars.acceleration);
-
 	while (timestamp < END_TIME) {
-		main_loop(cars, lanes, laneChanges, csv);
+		main_loop(args, cars, lanes, laneChanges);
 	}
 
 	return 0;
 }
 
-CarState init_cars()
+Arguments parse_args(const int& argc, char** argv)
+{
+	Arguments args;
+
+	if (argc == 1) {
+		args.numCars = NUM_CARS;
+		args.numLanes = NUM_LANES;
+	} else if (argc == 3) {
+		args.numCars = std::stoi(argv[1]);
+		args.numLanes = std::stoi(argv[2]);
+	} else {
+		std::cout << "Usage: ./serial [num cars] [num lanes]" << std::endl;
+		exit(-1);
+	}
+	return args;
+}
+
+CarState init_cars(Arguments args)
 {
 	CarState cars;
 
-	cars.position.resize(NUM_CARS);
-	cars.velocity.resize(NUM_CARS);
-	cars.acceleration.resize(NUM_CARS);
-	cars.lane.resize(NUM_CARS);
+	cars.position.resize(args.numCars);
+	cars.velocity.resize(args.numCars);
+	cars.acceleration.resize(args.numCars);
+	cars.lane.resize(args.numCars);
 
-	for (int i = 0; i < NUM_CARS; ++i) {
+	for (int i = 0; i < args.numCars; ++i) {
 		cars.position[i] = 100.0 * i;
 		cars.velocity[i] = 20.0;
 		cars.acceleration[i] = 0.0;
 		cars.lane[i] = 0;
 	}
 
-	cars.velocity[NUM_CARS - 1] = 10.0;
+	cars.velocity[args.numCars - 1] = 10.0;
 
 	return cars;
 }
@@ -338,15 +362,15 @@ int binary_search(std::vector<int>& array, int value)
 	return -1;
 }
 
-void main_loop(CarState& cars,
+void main_loop(const Arguments args,
+			   CarState& cars,
 			   std::vector<Lane>& lanes,
-			   std::vector<LaneChange>& laneChanges,
-			   CsvWriter& csv)
+			   std::vector<LaneChange>& laneChanges)
 {
 	laneChanges.clear();
 
 	// decide lane changes
-	for (int laneId = 0; laneId < NUM_LANES; ++laneId) {
+	for (int laneId = 0; laneId < args.numLanes; ++laneId) {
 		const Lane& lane = lanes[laneId];
 
 		for (size_t k = 0; k < lane.vehicles.size(); ++k) {
@@ -358,7 +382,7 @@ void main_loop(CarState& cars,
 
 				int targetLane = laneId + dir;
 
-				if (targetLane < 0 || targetLane >= NUM_LANES)
+				if (targetLane < 0 || targetLane >= args.numLanes)
 					continue;
 
 				Neighbours target = target_neighbours(
@@ -431,6 +455,4 @@ void main_loop(CarState& cars,
 	}
 
 	timestamp += dt;
-	write_car_data(
-		csv, timestamp, lanes, cars.position, cars.velocity, cars.acceleration);
 }
