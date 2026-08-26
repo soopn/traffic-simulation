@@ -7,6 +7,7 @@
 #include <vector>
 #include <string>
 #include <iostream>
+#include <chrono>
 
 struct Arguments
 {
@@ -90,10 +91,15 @@ int main(int argc, char* argv[])
 		cars.lane.push_back(0);
 	}
 
+	auto start = std::chrono::high_resolution_clock::now();
 	while (timestamp < END_TIME) {
 		main_loop(args, cars, lanes, laneChanges);
 	}
+	auto end = std::chrono::high_resolution_clock::now();
+	std::chrono::duration<double> duration = end - start;
 
+	std::cout << "Runtime Loop Duration: " << duration.count() << " seconds"
+			  << std::endl;
 	return 0;
 }
 
