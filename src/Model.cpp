@@ -27,7 +27,6 @@ double Model::idm_acceleration_leader(const CarState& cars, int vehicle)
 			std::pow(cars.velocity[vehicle] / TARGET_VELOCITY, MODEL_EXP));
 }
 
-// TODO: try macro?
 double Model::idm_acceleration(const CarState& cars, int vehicle, int leader)
 {
 	if (leader == -1) {
@@ -42,7 +41,6 @@ double Model::idm_acceleration(const CarState& cars, int vehicle, int leader)
 	return Model::model_idm(cars.velocity[vehicle], dv, gap);
 }
 
-// TODO: try macro?
 Neighbours Model::get_neighbours(const Lane& lane, size_t idx)
 {
 	Neighbours n;
@@ -78,7 +76,6 @@ Neighbours Model::target_neighbours(const Lane& lane,
 	return n;
 }
 
-// TODO: make macro
 bool Model::mobil_safe(const CarState& cars, int vehicle, int newFollower)
 {
 	if (newFollower == -1)

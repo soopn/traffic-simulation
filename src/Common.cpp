@@ -129,7 +129,6 @@ void Common::heap_sort(std::vector<int>& array, const CarState& cars)
 	}
 
 	// Extract elements
-	// TODO: unroll this
 	for (int i = n - 1; i > 0; --i) {
 		std::swap(array[0], array[i]);
 
