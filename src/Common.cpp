@@ -40,7 +40,6 @@ void Common::merge(
 	int j = 0;
 	int k = left;
 
-	// TODO: unroll this
 	while (i < n1 && j < n2) {
 		if (cars.position[L[i]] <= cars.position[R[j]]) {
 			array[k] = L[i];
@@ -53,18 +52,28 @@ void Common::merge(
 		++k;
 	}
 
+	// merge
 	while (i + 3 < n1) {
 		array[k++] = L[i++];
 		array[k++] = L[i++];
 		array[k++] = L[i++];
 		array[k++] = L[i++];
 	}
+
+	// remainder
+	while (i < n1)
+		array[k++] = L[i++];
+
+	// merge
 	while (j + 3 < n2) {
 		array[k++] = R[j++];
 		array[k++] = R[j++];
 		array[k++] = R[j++];
 		array[k++] = R[j++];
 	}
+
+	while (j < n2)
+		array[k++] = R[j++];
 }
 
 void Common::merge_sort(std::vector<int>& array,
