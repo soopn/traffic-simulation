@@ -213,19 +213,37 @@ void update_car_state(CarState& cars, std::vector<Lane>& lanes)
 		}
 	}
 
-	// update velocity
-	// TODO: unroll this
-	for (int i = 0; i < NUM_CARS; ++i) {
+	// update velocities and positions
+	int i = 0;
+	for (; i + 3 < NUM_CARS; i += 4) {
+		cars.velocity[i] += cars.acceleration[i] * dt;
+		if (cars.velocity[i] < 0.0)
+			cars.velocity[i] = 0.0;
+		cars.position[i] += cars.velocity[i] * dt;
 
+		cars.velocity[i + 1] += cars.acceleration[i + 1] * dt;
+		if (cars.velocity[i + 1] < 0.0)
+			cars.velocity[i + 1] = 0.0;
+		cars.position[i + 1] += cars.velocity[i + 1] * dt;
+
+		cars.velocity[i + 2] += cars.acceleration[i + 2] * dt;
+		if (cars.velocity[i + 2] < 0.0)
+			cars.velocity[i + 2] = 0.0;
+		cars.position[i + 2] += cars.velocity[i + 2] * dt;
+
+		cars.velocity[i + 3] += cars.acceleration[i + 3] * dt;
+		if (cars.velocity[i + 3] < 0.0)
+			cars.velocity[i + 3] = 0.0;
+		cars.position[i + 3] += cars.velocity[i + 3] * dt;
+	}
+
+	// remainder
+	for (; i < NUM_CARS; ++i) {
 		cars.velocity[i] += cars.acceleration[i] * dt;
 
 		if (cars.velocity[i] < 0.0)
 			cars.velocity[i] = 0.0;
-	}
 
-	// update position
-	// TODO: unroll and combine?
-	for (int i = 0; i < NUM_CARS; ++i) {
 		cars.position[i] += cars.velocity[i] * dt;
 	}
 }
