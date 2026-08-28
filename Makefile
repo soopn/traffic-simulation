@@ -1,5 +1,5 @@
 CC = g++
-CFLAGS = -std=c++2a
+CFLAGS = -std=c++2a -o1
 
 INCLUDEDIR = -I./include -I./src
 LIBDIR = -L./lib
@@ -31,6 +31,11 @@ build/%.o: %.cpp
 
 build/%.o: %.c
 	gcc -g -c $(INCLUDEDIR) $< -o $@
+
+prof: $(OBJ)
+	$(CC) $(CFLAGS) -pg $^ -o serial $(LIBDIR) $(LDFLAGS)
+	./serial
+	gprof ./serial gmon.out > ../profile
 
 clean:
 	rm $(OUT)

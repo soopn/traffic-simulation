@@ -12,7 +12,8 @@
 struct Arguments
 {
 	uint64_t numCars;
-	uint8_t numLanes;
+	int numLanes;
+    uint64_t maxTime;
 };
 
 const char* OUT_FILE = "output.csv";
@@ -92,7 +93,7 @@ int main(int argc, char* argv[])
 	}
 
 	auto start = std::chrono::high_resolution_clock::now();
-	while (timestamp < END_TIME) {
+	while (timestamp < args.maxTime) {
 		main_loop(args, cars, lanes, laneChanges);
 	}
 	auto end = std::chrono::high_resolution_clock::now();
@@ -110,9 +111,10 @@ Arguments parse_args(const int& argc, char** argv)
 	if (argc == 1) {
 		args.numCars = NUM_CARS;
 		args.numLanes = NUM_LANES;
-	} else if (argc == 3) {
+	} else if (argc == 4) {
 		args.numCars = std::stoi(argv[1]);
 		args.numLanes = std::stoi(argv[2]);
+		args.maxTime = std::stoi(argv[3]);
 	} else {
 		std::cout << "Usage: ./serial [num cars] [num lanes]" << std::endl;
 		exit(-1);
