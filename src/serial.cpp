@@ -9,11 +9,18 @@
 #include <CarState.hpp>
 #include <Common.hpp>
 
+struct Arguments
+{
+	uint64_t numLanes;
+	int numCars;
+	uint64_t maxTime;
+};
+
 const char* OUT_FILE = "output.csv";
 const uint64_t END_TIME = 1000;
 
 // #define MERGESORT_IMPLEMENTATION
-#define WRITE_TO_CSV
+// #define WRITE_TO_CSV
 
 const int NUM_CARS = 300;
 const int NUM_LANES = 4;
@@ -30,7 +37,7 @@ const double SAFE_BRAKING = 4.0;
 double timestamp = 0.0;
 const double dt = 0.1;
 
-CarState init_cars();
+CarState init_cars(const Arguments& args);
 double model_desired_gap(double velocity, double deltaVelocity);
 double model_idm(double velocity, double deltaVelocity, double gap);
 double idm_acceleration(const CarState& cars, int vehicle, int leader);
@@ -54,30 +61,48 @@ void sort_lanes(std::vector<Lane>& lanes, const CarState& cars);
 void apply_lane_changes(const LaneChange& change,
 						std::vector<Lane>& lanes,
 						CarState& cars);
-void update_car_state(CarState& cars, std::vector<Lane>& lanes);
-void main_loop(CarState& cars,
+void update_car_state(const Arguments& args, CarState& cars, std::vector<Lane>& lanes);
+void main_loop(const Arguments& args, CarState& cars,
 			   std::vector<Lane>& lanes,
 			   std::vector<LaneChange>& laneChanges,
 			   CsvWriter& csv);
+Arguments parse_args(int argc, char* argv[])
+{
+	Arguments args;
+	if (argc == 1) {
+		args = {
+			.numLanes = NUM_LANES, .numCars = NUM_CARS, .maxTime = END_TIME};
+
+	} else if (argc == 4) {
+		args = {.numLanes = std::stoull(argv[1]),
+				.numCars = std::stoi(argv[2]),
+				.maxTime = std::stoull(argv[3])};
+
+	} else
+		exit(-1);
+
+	return args;
+}
+
 
 int main(int argc, char* argv[])
 {
+	const Arguments args = parse_args(argc, argv);
 
 	// For logging and visualising
 	CsvWriter csv = CsvWriter(OUT_FILE);
 
-	CarState cars = init_cars();
+	CarState cars = init_cars(args);
 	std::vector<LaneChange> laneChanges;
 
-	std::vector<Lane> lanes;
-	lanes.reserve(NUM_LANES);
-
-	for (int i = 0; i < NUM_LANES; i++) {
-		lanes.emplace_back(std::vector<int>());
-	}
+    std::vector<Lane> lanes;
+    lanes.reserve(args.numLanes);
+    
+    for (int i = 0; i < args.numLanes; ++i)
+    lanes.emplace_back();
 
 	// place all cars in lane 0
-	for (int i = 0; i < NUM_CARS; i++) {
+	for (int i = 0; i < args.numCars; i++) {
 		lanes[0].vehicles.push_back(i);
 		cars.lane.push_back(0);
 	}
@@ -90,8 +115,8 @@ int main(int argc, char* argv[])
 	// clang-format on
 
 	auto start = std::chrono::high_resolution_clock::now();
-	while (timestamp < END_TIME) {
-		main_loop(cars, lanes, laneChanges, csv);
+	while (timestamp < args.maxTime) {
+		main_loop(args, cars, lanes, laneChanges, csv);
 
 		// clang-format off
         #ifdef WRITE_TO_CSV
@@ -113,23 +138,23 @@ int main(int argc, char* argv[])
 	;
 }
 
-CarState init_cars()
+CarState init_cars(const Arguments& args)
 {
 	CarState cars;
 
-	cars.position.resize(NUM_CARS);
-	cars.velocity.resize(NUM_CARS);
-	cars.acceleration.resize(NUM_CARS);
-	cars.lane.resize(NUM_CARS);
+	cars.position.resize(args.numCars);
+	cars.velocity.resize(args.numCars);
+	cars.acceleration.resize(args.numCars);
+	cars.lane.resize(args.numCars);
 
-	for (int i = 0; i < NUM_CARS; ++i) {
+	for (int i = 0; i < args.numCars; ++i) {
 		cars.position[i] = 100.0 * i;
 		cars.velocity[i] = 20.0;
 		cars.acceleration[i] = 0.0;
 		cars.lane[i] = 0;
 	}
 
-	cars.velocity[NUM_CARS - 1] = 10.0;
+	cars.velocity[args.numCars - 1] = 10.0;
 
 	return cars;
 }
@@ -309,10 +334,10 @@ void apply_lane_changes(const LaneChange& change,
 	}
 }
 
-void update_car_state(CarState& cars, std::vector<Lane>& lanes)
+void update_car_state(const Arguments& args, CarState& cars, std::vector<Lane>& lanes)
 {
 	// calculate IDM acceleration
-	for (int laneId = 0; laneId < NUM_LANES; ++laneId) {
+	for (int laneId = 0; laneId < args.numLanes; ++laneId) {
 
 		const Lane& lane = lanes[laneId];
 
@@ -329,7 +354,7 @@ void update_car_state(CarState& cars, std::vector<Lane>& lanes)
 
 	// update velocity
 	// TODO: unroll this
-	for (int i = 0; i < NUM_CARS; ++i) {
+	for (int i = 0; i < args.numCars; ++i) {
 
 		cars.velocity[i] += cars.acceleration[i] * dt;
 
@@ -339,12 +364,12 @@ void update_car_state(CarState& cars, std::vector<Lane>& lanes)
 
 	// update position
 	// TODO: unroll and combine?
-	for (int i = 0; i < NUM_CARS; ++i) {
+	for (int i = 0; i < args.numCars; ++i) {
 		cars.position[i] += cars.velocity[i] * dt;
 	}
 }
 
-void main_loop(CarState& cars,
+void main_loop(const Arguments& args, CarState& cars,
 			   std::vector<Lane>& lanes,
 			   std::vector<LaneChange>& laneChanges,
 			   CsvWriter& csv)
@@ -352,7 +377,7 @@ void main_loop(CarState& cars,
 	laneChanges.clear();
 
 	// decide lane changes
-	for (int laneId = 0; laneId < NUM_LANES; ++laneId) {
+	for (int laneId = 0; laneId < args.numLanes; ++laneId) {
 		const Lane& lane = lanes[laneId];
 
 		// TODO: unroll this
@@ -366,7 +391,7 @@ void main_loop(CarState& cars,
 
 				int targetLane = laneId + dir;
 
-				if (targetLane < 0 || targetLane >= NUM_LANES)
+				if (targetLane < 0 || targetLane >= args.numLanes)
 					continue;
 
 				Neighbours target = target_neighbours(
@@ -395,7 +420,7 @@ void main_loop(CarState& cars,
 	}
 	sort_lanes(lanes, cars);
 
-	update_car_state(cars, lanes);
+	update_car_state(args,cars, lanes);
 
 	timestamp += dt;
 }

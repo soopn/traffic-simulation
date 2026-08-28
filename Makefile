@@ -1,5 +1,5 @@
 CC = g++
-CFLAGS = -Wall -pedantic -Wextra -std=c++20 -o1
+CFLAGS = -std=c++2a -o0
 
 INCLUDEDIR = -I./include -I./src
 LIBDIR = -L./lib
@@ -39,3 +39,4 @@ prof: $(OBJ)
 	$(CC) $(CFLAGS) -pg $^ -o serial $(LIBDIR) $(LDFLAGS)
 	./serial
 	gprof ./serial gmon.out > ./profile
+	mv ./profile ../
