@@ -84,10 +84,6 @@ int main(int argc, char* argv[])
 		cars.lane[i] = 0;
 	}
 
-	for (int i = 0; i < NUM_LANES; i++) {
-		lanes.emplace_back(std::vector<int>());
-	}
-
 	// place all cars in lane 0
 	for (int i = 0; i < args.numCars; i++) {
 		lanes[0].vehicles.push_back(i);
@@ -237,9 +233,17 @@ void update_car_state(const Arguments& args,
 
 			Neighbours neighbours = Model::get_neighbours(lane, k);
 
-			cars.acceleration[vehicle] =
-				// Model::idm_acceleration(cars, vehicle, neighbours.leader);
-				IDM_ACCELERATION(cars, vehicle, neighbours.leader);
+			if (neighbours.leader == -1) {
+				cars.acceleration[vehicle] =
+					MAX_ACCELERATION *
+					(1.0 - std::pow(cars.velocity[vehicle] / TARGET_VELOCITY,
+									MODEL_EXP));
+			} else {
+				cars.acceleration[vehicle] =
+					// Model::idm_acceleration(cars, vehicle,
+					// neighbours.leader);
+					IDM_ACCELERATION(cars, vehicle, neighbours.leader);
+			}
 		}
 	}
 
