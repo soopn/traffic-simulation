@@ -1,10 +1,9 @@
 CC = g++
-CFLAGS = -Wall -pedantic -Wextra -std=c++20 -o1
+CFLAGS = -std=c++20 -o1
 
 INCLUDEDIR = -I./include -I./src
 LIBDIR = -L./lib
 LDFLAGS = -lm
-
 SRC = $(wildcard src/*.cpp)
 OUT = build/*/** serial output.csv profile* gmon.out
 
