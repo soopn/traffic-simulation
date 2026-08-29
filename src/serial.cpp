@@ -4,11 +4,35 @@
 #include <cstdlib>
 #include <string>
 #include <vector>
+#include <cmath>
 
 #include "CsvWriter.hpp"
 #include "CarState.hpp"
 #include "Common.hpp"
 #include "Model.hpp"
+
+/* MACRO VERSIONS */
+#define MODEL_DESIRED_GAP(velocity, deltaVelocity)                             \
+	(MIN_GAP + velocity * MIN_TIME +                                           \
+	 (velocity * deltaVelocity) /                                              \
+		 (2 * std::sqrt(MAX_ACCELERATION * TARGET_DECELERATION)))
+
+#define MODEL_IDM(velocity, deltaVelocity, gap)                                \
+	(MAX_ACCELERATION *                                                        \
+		 (1.0 - std::pow((velocity) / TARGET_VELOCITY, MODEL_EXP)) -           \
+	 MAX_ACCELERATION *                                                        \
+		 std::pow(MODEL_DESIRED_GAP((velocity), (deltaVelocity)) / (gap),      \
+				  2.0))
+
+#define IDM_ACCELERATION_LEADER(cars, vehicle)                                 \
+	(MAX_ACCELERATION *                                                        \
+	 (1.0 -                                                                    \
+	  std::pow((cars).velocity[(vehicle)] / TARGET_VELOCITY, MODEL_EXP)))
+
+#define IDM_ACCELERATION(cars, vehicle, leader)                                \
+	(MODEL_IDM((cars).velocity[(vehicle)],                                     \
+			   (cars).velocity[(vehicle)] - (cars).velocity[(leader)],         \
+			   (cars).position[(leader)] - (cars).position[(vehicle)]))
 
 struct Arguments
 {
@@ -216,8 +240,13 @@ void update_car_state(const Arguments& args,
 
 			Neighbours neighbours = Model::get_neighbours(lane, k);
 
-			cars.acceleration[vehicle] =
-				Model::idm_acceleration(cars, vehicle, neighbours.leader);
+			if (neighbours.leader == -1) {
+				cars.acceleration[vehicle] =
+					IDM_ACCELERATION_LEADER(cars, vehicle);
+			} else {
+				cars.acceleration[vehicle] =
+					IDM_ACCELERATION(cars, vehicle, neighbours.leader);
+			}
 		}
 	}
 
