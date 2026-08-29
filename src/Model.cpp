@@ -1,6 +1,13 @@
 #include "Model.hpp"
 #include <cmath>
 
+/* MACRO VERSIONS */
+
+#define IDM_ACCELERATION_LEADER(cars, vehicle)                                 \
+	(MAX_ACCELERATION *                                                        \
+	 (1.0 -                                                                    \
+	  std::pow((cars).velocity[(vehicle)] / TARGET_VELOCITY, MODEL_EXP)))
+
 double Model::model_desired_gap(double velocity, double deltaVelocity)
 {
 	return MIN_GAP + velocity * MIN_TIME +
