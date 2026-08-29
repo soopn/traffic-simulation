@@ -13,7 +13,7 @@ struct Arguments
 {
 	uint64_t numCars;
 	int numLanes;
-    uint64_t maxTime;
+	uint64_t maxTime;
 };
 
 const char* OUT_FILE = "output.csv";
@@ -342,12 +342,10 @@ void merge_sort(std::vector<int>& array,
 void sort_lanes(std::vector<Lane>& lanes, const CarState& cars)
 {
 	for (auto& lane : lanes) {
-		if (lane.vehicles.size() > 1) {
-			merge_sort(lane.vehicles,
-					   0,
-					   static_cast<int>(lane.vehicles.size()) - 1,
-					   cars);
-		}
+		std::sort(
+			lane.vehicles.begin(), lane.vehicles.end(), [&](int a, int b) {
+				return cars.position[a] < cars.position[b];
+			});
 	}
 }
 
