@@ -1,5 +1,5 @@
 CC = g++
-CFLAGS = -Wall -pedantic -Wextra -std=c++20 -o1
+CFLAGS = -Wall -pedantic -Wextra -std=c++11 -o1
 
 INCLUDEDIR = -I./include -I./src
 LIBDIR = -L./lib
