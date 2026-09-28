@@ -13,12 +13,14 @@ public:
 	 * @param words string of words to write to file
 	 */
 	void w(const char* words);
+
 	template <typename First, typename... Rest>
 	void w(const First& first, const Rest&... rest)
 	{
-		outFile << first;
-		((outFile << ',' << rest), ...);
+		outFile << first << ',';
+		w(rest...); // Recursive call to unpack the remaining arguments
 	}
+
 	/**
 	 * @brief writes to csv file, ending in newline
 	 *

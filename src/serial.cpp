@@ -107,13 +107,14 @@ Arguments parse_args(int argc, char* argv[])
 {
 	Arguments args;
 	if (argc == 1) {
-		args = {
-			.numLanes = NUM_LANES, .numCars = NUM_CARS, .maxTime = END_TIME};
+		args.numLanes = NUM_LANES;
+		args.numCars = NUM_CARS;
+		args.maxTime = END_TIME;
 
 	} else if (argc == 3) {
-		args = {.numLanes = std::stoi(argv[1]),
-				.numCars = std::stoi(argv[2]),
-				.maxTime = std::stoi(argv[3])};
+		args.numLanes = std::stoi(argv[1]);
+		args.numCars = std::stoi(argv[2]);
+		args.maxTime = std::stoi(argv[3]);
 
 	} else
 		exit(-1);

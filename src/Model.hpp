@@ -1,5 +1,6 @@
 #pragma once
 #include "CarState.hpp"
+#include <cstddef>
 
 const double MAX_ACCELERATION = 5.0f;
 const double TARGET_DECELERATION = 1.5f;
