@@ -20,6 +20,8 @@ public:
 		outFile << first << ',';
 		w(rest...); // Recursive call to unpack the remaining arguments
 	}
+	// base case for recursive call
+	void w() {}
 
 	/**
 	 * @brief writes to csv file, ending in newline

@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <iostream>
 #include <chrono>
 #include <cstdint>
@@ -20,7 +21,8 @@ struct Arguments
 const char* OUT_FILE = "output.csv";
 const uint64_t END_TIME = 1000;
 
-#define MERGESORT_IMPLEMENTATION
+// #define MERGESORT_IMPLEMENTATION
+// #define HEAPSORT_IMPLEMENTATION
 // #define WRITE_TO_CSV
 
 const int NUM_CARS = 150;
@@ -176,10 +178,16 @@ void sort_lanes(std::vector<Lane>& lanes, const CarState& cars)
 							   static_cast<int>(lane.vehicles.size()) - 1,
 							   cars);
 
-            #else
+            #elif defined(HEAPSORT_IMPLEMENTATION)
 			Common::heap_sort(lane.vehicles, cars);
 
-            #endif // !MERGESORT_IMPLEMENTATION
+            #else
+            std::sort(
+                lane.vehicles.begin(), lane.vehicles.end(), [&](int a, int b) {
+                    return cars.position[a] < cars.position[b]; 
+                });
+
+            #endif
 			// clang-format on
 		}
 	}
