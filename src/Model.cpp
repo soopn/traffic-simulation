@@ -20,13 +20,6 @@ double Model::model_idm(double velocity, double deltaVelocity, double gap)
 	return result;
 }
 
-double Model::idm_acceleration_leader(const CarState& cars, int vehicle)
-{
-	return MAX_ACCELERATION *
-		   (1.0 -
-			std::pow(cars.velocity[vehicle] / TARGET_VELOCITY, MODEL_EXP));
-}
-
 double Model::idm_acceleration(const CarState& cars, int vehicle, int leader)
 {
 	if (leader == -1) {

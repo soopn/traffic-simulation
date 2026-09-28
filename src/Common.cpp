@@ -3,13 +3,6 @@
 
 // TODO: Try quicksort?
 
-/**
- * @brief get the index of the car_id in the array
- *
- * @param vehicles array of car ids
- * @param targetCarId desired car ID to be found
- * @return index of the desired car
- */
 int Common::find_vehicle(std::vector<int>& vehicles, int targetCarId)
 {
 	for (int i = 0; i < vehicles.size(); i++) {
@@ -102,7 +95,7 @@ void Common::heapify(std::vector<int>& array,
 	int l = 2 * i + 1;
 	int r = 2 * i + 2;
 
-	// Compare vehicle positions, not vehicle IDs
+	// Compare vehicle positions
 	if (l < n && cars.position[array[l]] > cars.position[array[largest]]) {
 		largest = l;
 	}
