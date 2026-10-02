@@ -1,5 +1,7 @@
 CC = g++
-CFLAGS = -Wall -pedantic -Wextra -std=c++11 -o1
+CFLAGS = -Wall -pedantic -Wextra -std=c++17 -o1
+
+PARALLELFLAGS = -fopenmp
 
 INCLUDEDIR = -I./include -I./src
 LIBDIR = -L./lib
@@ -19,6 +21,9 @@ OBJ += $(patsubst %.c, build/%.o, $(filter %.c,$(SRC)))
 all: serial
 
 serial: $(OBJ)
+	$(CC) $(CFLAGS) $^ -o $@ $(LIBDIR) $(LDFLAGS)
+
+parallel:
 	$(CC) $(CFLAGS) $^ -o $@ $(LIBDIR) $(LDFLAGS)
 
 visual:
