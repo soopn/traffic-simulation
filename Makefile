@@ -1,7 +1,7 @@
 CC = g++
 
 CFLAGS = -Wall -pedantic -Wextra -std=c++17 -O1
-PARALLELFLAGS = -fopenmp
+PARALLELFLAGS = -fopenmp -mavx -mfma
 
 INCLUDEDIR = -I./include -I./src
 LIBDIR = -L./lib

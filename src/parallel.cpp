@@ -5,6 +5,7 @@
 #include <cstdlib>
 #include <string>
 #include <vector>
+#include <immintrin.h>
 
 #include "CsvWriter.hpp"
 #include "CarState.hpp"
@@ -34,6 +35,9 @@ const double LANE_CHANGE_THRESHOLD = 0.2;
 double timestamp = 0.0;
 const double dt = 0.1;
 
+const __m256d DT_VEC = _mm256_set1_pd(dt);
+const __m256d ZERO_VEC = _mm256_setzero_pd();
+
 Arguments parse_args(int argc, char* argv[]);
 CarState init_cars(const Arguments& args);
 void init_prog_state(CarState& cars,
@@ -42,9 +46,8 @@ void init_prog_state(CarState& cars,
 void write_car_data(CsvWriter& csv,
                     uint64_t timestamp,
                     const std::vector<Lane>& lanes,
-                    const std::vector<double>& positions,
-                    const std::vector<double>& velocities,
-                    const std::vector<double>& accelerations);
+                    const CarState& cars,
+                    const Arguments& args);
 void sort_lanes(std::vector<Lane>& lanes, const CarState& cars);
 void apply_lane_changes(const LaneChange& change,
                         std::vector<Lane>& lanes,
@@ -73,7 +76,7 @@ int main(int argc, char* argv[])
     // clang-format off
     #ifdef WRITE_TO_CSV
 	write_car_data(
-		csv, timestamp, lanes, cars.position, cars.velocity, cars.acceleration);
+		csv, timestamp, lanes, cars, args);
     #endif // WRITE_TO_CSV
     // clang-format on
 
@@ -83,12 +86,8 @@ int main(int argc, char* argv[])
 
         // clang-format off
         #ifdef WRITE_TO_CSV
-		write_car_data(csv,
-					   timestamp,
-					   lanes,
-					   cars.position,
-					   cars.velocity,
-					   cars.acceleration);
+		write_car_data(
+                csv, timestamp, lanes, cars, args);
         #endif // WRITE_TO_CSV
         // clang-format on
     }
@@ -164,11 +163,10 @@ void init_prog_state(CarState& cars,
 void write_car_data(CsvWriter& csv,
                     uint64_t timestamp,
                     const std::vector<Lane>& lanes,
-                    const std::vector<double>& positions,
-                    const std::vector<double>& velocities,
-                    const std::vector<double>& accelerations)
+                    const CarState& cars,
+                    const Arguments& args)
 {
-    for (int laneId = 0; laneId < NUM_LANES; ++laneId) {
+    for (int laneId = 0; laneId < args.numLanes; ++laneId) {
         const Lane& lane = lanes[laneId];
 
         for (size_t i = 0; i < lane.vehicles.size(); ++i) {
@@ -177,8 +175,8 @@ void write_car_data(CsvWriter& csv,
             csv.wl(timestamp,
                    laneId,
                    vehicle,
-                   velocities[vehicle],
-                   positions[vehicle]);
+                   cars.velocity[vehicle],
+                   cars.position[vehicle]);
         }
     }
 }
@@ -246,28 +244,45 @@ void update_car_state(const Arguments& args,
     }
 
     // update velocities and positions
-    // TODO: AVX ts
+    // TODO: profile this
     int i = 0;
     for (; i + 3 < args.numCars; i += 4) {
-        cars.velocity[i] += cars.acceleration[i] * dt;
-        if (cars.velocity[i] < 0.0)
-            cars.velocity[i] = 0.0;
-        cars.position[i] += cars.velocity[i] * dt;
+        // load 4 doubles each
+        __m256d acceleration = _mm256_load_pd(cars.acceleration + i);
+        __m256d velocity = _mm256_load_pd(cars.velocity + i);
+        __m256d position = _mm256_load_pd(cars.position + i);
 
-        cars.velocity[i + 1] += cars.acceleration[i + 1] * dt;
-        if (cars.velocity[i + 1] < 0.0)
-            cars.velocity[i + 1] = 0.0;
-        cars.position[i + 1] += cars.velocity[i + 1] * dt;
+        // cars.velocity += cars.acceleration * dt;
+        velocity = _mm256_fmadd_pd(acceleration, DT_VEC, velocity);
 
-        cars.velocity[i + 2] += cars.acceleration[i + 2] * dt;
-        if (cars.velocity[i + 2] < 0.0)
-            cars.velocity[i + 2] = 0.0;
-        cars.position[i + 2] += cars.velocity[i + 2] * dt;
+        // if vel < 0 then vel = 0
+        __m256d mask = _mm256_cmp_pd(velocity, ZERO_VEC, _CMP_GE_OQ);
+        velocity = _mm256_and_pd(velocity, mask);
+        position = _mm256_fmadd_pd(velocity, DT_VEC, position);
 
-        cars.velocity[i + 3] += cars.acceleration[i + 3] * dt;
-        if (cars.velocity[i + 3] < 0.0)
-            cars.velocity[i + 3] = 0.0;
-        cars.position[i + 3] += cars.velocity[i + 3] * dt;
+        // save back into vectors
+        _mm256_store_pd(cars.velocity + i, velocity);
+        _mm256_store_pd(cars.position + i, position);
+
+        // cars.velocity[i] += cars.acceleration[i] * dt;
+        // if (cars.velocity[i] < 0.0)
+        //     cars.velocity[i] = 0.0;
+        // cars.position[i] += cars.velocity[i] * dt;
+        //
+        // cars.velocity[i + 1] += cars.acceleration[i + 1] * dt;
+        // if (cars.velocity[i + 1] < 0.0)
+        //     cars.velocity[i + 1] = 0.0;
+        // cars.position[i + 1] += cars.velocity[i + 1] * dt;
+        //
+        // cars.velocity[i + 2] += cars.acceleration[i + 2] * dt;
+        // if (cars.velocity[i + 2] < 0.0)
+        //     cars.velocity[i + 2] = 0.0;
+        // cars.position[i + 2] += cars.velocity[i + 2] * dt;
+        //
+        // cars.velocity[i + 3] += cars.acceleration[i + 3] * dt;
+        // if (cars.velocity[i + 3] < 0.0)
+        //     cars.velocity[i + 3] = 0.0;
+        // cars.position[i + 3] += cars.velocity[i + 3] * dt;
     }
 
     // remainder
