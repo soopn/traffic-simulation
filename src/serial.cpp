@@ -71,7 +71,7 @@ int main(int argc, char* argv[])
     }
 
     // place all cars in lane 0
-    for (int i = 0; i < NUM_CARS; i++) {
+    for (int i = 0; i < args.numCars; i++) {
         lanes[0].vehicles.push_back(i);
         cars.lane[i] = 0;
     }
