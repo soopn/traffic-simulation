@@ -36,6 +36,9 @@ const double dt = 0.1;
 
 Arguments parse_args(int argc, char* argv[]);
 CarState init_cars(const Arguments& args);
+void init_prog_state(CarState& cars,
+                     std::vector<Lane>& lanes,
+                     const Arguments& args);
 void write_car_data(CsvWriter& csv,
                     uint64_t timestamp,
                     const std::vector<Lane>& lanes,
@@ -63,18 +66,9 @@ int main(int argc, char* argv[])
 
     CarState cars = init_cars(args);
     std::vector<LaneChange> laneChanges;
-
     std::vector<Lane> lanes(args.numLanes);
-    for (int i = 0; i < args.numCars; ++i) {
-        lanes[0].vehicles.push_back(i);
-        cars.lane[i] = 0;
-    }
 
-    // place all cars in lane 0
-    for (int i = 0; i < NUM_CARS; i++) {
-        lanes[0].vehicles.push_back(i);
-        cars.lane[i] = 0;
-    }
+    init_prog_state(cars, lanes, args);
 
     // clang-format off
     #ifdef WRITE_TO_CSV
@@ -149,6 +143,22 @@ CarState init_cars(const Arguments& args)
     cars.velocity[args.numCars - 1] = 10.0;
 
     return cars;
+}
+
+void init_prog_state(CarState& cars,
+                     std::vector<Lane>& lanes,
+                     const Arguments& args)
+{
+    for (int i = 0; i < args.numCars; ++i) {
+        lanes[0].vehicles.push_back(i);
+        cars.lane[i] = 0;
+    }
+
+    // place all cars in lane 0
+    for (int i = 0; i < args.numCars; i++) {
+        lanes[0].vehicles.push_back(i);
+        cars.lane[i] = 0;
+    }
 }
 
 void write_car_data(CsvWriter& csv,
