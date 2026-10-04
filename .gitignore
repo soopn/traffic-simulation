@@ -1,6 +1,5 @@
 compile_commands.json
 
-serial
 output.csv
 build/*/**
 *.gif
@@ -8,3 +7,6 @@ build/*/**
 _*
 
 gmon.out
+
+parallel
+serial
