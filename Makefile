@@ -26,9 +26,12 @@ serial: $(OBJ)
 parallel:
 	$(CC) $(CFLAGS) $^ -o $@ $(LIBDIR) $(LDFLAGS)
 
+# debugging target for parallel implementation
+debug:
+	$(CC) $(CFLAGS) -g $^ $@ $(LIBDIR) $(LDFLAGS)
+
 visual:
 	python visualiser.py 100
-	sxiv -a traffic.gif
 
 # C++ compilation
 build/%.o: %.cpp
