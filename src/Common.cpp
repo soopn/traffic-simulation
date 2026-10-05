@@ -1,8 +1,6 @@
 #include "Common.hpp"
 #include <vector>
 
-// TODO: Try quicksort?
-
 int Common::find_vehicle(std::vector<int>& vehicles, int targetCarId)
 {
     for (unsigned long i = 0; i < vehicles.size(); i++) {
@@ -116,7 +114,6 @@ void Common::heap_sort(std::vector<int>& array, const CarState& cars)
     int n = static_cast<int>(array.size());
 
     // Build max heap
-    // TODO: unroll this
     for (int i = n / 2 - 1; i >= 0; --i) {
         heapify(array, n, i, cars);
     }

@@ -281,13 +281,11 @@ void main_loop(const Arguments& args,
     for (int laneId = 0; laneId < args.numLanes; ++laneId) {
         const Lane& lane = lanes[laneId];
 
-        // TODO: unroll this
         for (size_t k = 0; k < lane.vehicles.size(); ++k) {
 
             int vehicle = lane.vehicles[k];
             Neighbours current = Model::get_neighbours(lane, k);
 
-            // TODO: unroll this
             for (int dir : {-1, 1}) {
 
                 int targetLane = laneId + dir;
