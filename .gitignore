@@ -10,3 +10,4 @@ gmon.out
 
 parallel
 serial
+gpu_parallel
