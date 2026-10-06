@@ -32,9 +32,9 @@ CarState init_cars(const Arguments& args);
 void write_car_data(CsvWriter& csv,
                     uint64_t timestamp,
                     const std::vector<Lane>& lanes,
-                    const std::vector<double>& positions,
-                    const std::vector<double>& velocities,
-                    const std::vector<double>& accelerations);
+                    const double* positions,
+                    const double* velocities,
+                    const double* accelerations);
 void sort_lanes(std::vector<Lane>& lanes, const CarState& cars);
 void apply_lane_changes(const LaneChange& change,
                         std::vector<Lane>& lanes,
@@ -147,9 +147,9 @@ CarState init_cars(const Arguments& args)
 void write_car_data(CsvWriter& csv,
                     uint64_t timestamp,
                     const std::vector<Lane>& lanes,
-                    const std::vector<double>& positions,
-                    const std::vector<double>& velocities,
-                    const std::vector<double>& accelerations)
+                    const double* positions,
+                    const double* velocities,
+                    const double* accelerations)
 {
     for (int laneId = 0; laneId < NUM_LANES; ++laneId) {
         const Lane& lane = lanes[laneId];
