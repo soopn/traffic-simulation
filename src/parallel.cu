@@ -1,0 +1,396 @@
+#include <algorithm>
+#include <iostream>
+#include <chrono>
+#include <cstdint>
+#include <cstdlib>
+#include <string>
+#include <vector>
+// #include <immintrin.h>
+
+#include "CsvWriter.hpp"
+#include "CarState.hpp"
+#include "Common.hpp"
+#include "Model.hpp"
+#include "gpu.cuh"
+
+#define ALIGN 64
+#define cudaCheck(expr)                                                        \
+    do {                                                                       \
+        cudaError_t e = (expr);                                                \
+        if (e != cudaSuccess) {                                                \
+            fprintf(stderr,                                                    \
+                    "CUDA error: %s (%s:%d)\n",                                \
+                    cudaGetErrorString(e),                                     \
+                    __FILE__,                                                  \
+                    __LINE__);                                                 \
+            abort();                                                           \
+        }                                                                      \
+    } while (false)
+
+const char* OUT_FILE = "output.csv";
+const uint64_t END_TIME = 1000;
+
+// #define MERGESORT_IMPLEMENTATION
+// #define HEAPSORT_IMPLEMENTATION
+#define WRITE_TO_CSV
+
+const int NUM_CARS = 150;
+const int NUM_LANES = 4;
+const double LANE_CHANGE_THRESHOLD = 0.2;
+
+double timestamp = 0.0;
+const double dt = 0.1;
+
+// const __m256d DT_VEC = _mm256_set1_pd(dt);
+// const __m256d ZERO_VEC = _mm256_setzero_pd();
+
+Arguments parse_args(int argc, char* argv[]);
+CarState init_cars(const Arguments& args);
+void init_prog_state(CarState& cars,
+                     std::vector<Lane>& lanes,
+                     const Arguments& args);
+void write_car_data(CsvWriter& csv,
+                    uint64_t timestamp,
+                    const std::vector<Lane>& lanes,
+                    const CarState& cars,
+                    const Arguments& args);
+void sort_lanes(std::vector<Lane>& lanes, const CarState& cars);
+void apply_lane_changes(const LaneChange& change,
+                        std::vector<Lane>& lanes,
+                        CarState& cars);
+void update_car_state(const Arguments& args,
+                      CarState& cars,
+                      std::vector<Lane>& lanes,
+                      double* d_pos,
+                      double* d_vel,
+                      double* d_acc,
+                      double* d_pos_res,
+                      double* d_vel_res,
+                      dim3 blocksPerGrid,
+                      dim3 threadsPerBlock);
+void main_loop(const Arguments& args,
+               CarState& cars,
+               std::vector<Lane>& lanes,
+               std::vector<LaneChange>& laneChanges,
+               double* d_pos,
+               double* d_vel,
+               double* d_acc,
+               double* d_pos_res,
+               double* d_vel_res,
+               dim3 blocksPerGrid,
+               dim3 threadsPerBlock);
+
+int main(int argc, char* argv[])
+{
+    const Arguments args = parse_args(argc, argv);
+
+    // For logging and visualising
+    CsvWriter csv = CsvWriter(OUT_FILE);
+
+    CarState cars = init_cars(args);
+    std::vector<LaneChange> laneChanges;
+    std::vector<Lane> lanes(args.numLanes);
+
+    init_prog_state(cars, lanes, args);
+
+    dim3 threadsPerBlock(32, 32);
+    dim3 blocksPerGrid(
+        (args.numCars + threadsPerBlock.x - 1) / threadsPerBlock.x,
+        (args.numCars + threadsPerBlock.y - 1) / threadsPerBlock.y);
+
+    // clang-format off
+    #ifdef WRITE_TO_CSV
+	write_car_data(
+		csv, timestamp, lanes, cars, args);
+    #endif // WRITE_TO_CSV
+    // clang-format on
+
+    auto start = std::chrono::high_resolution_clock::now();
+
+    double *d_pos, *d_vel, *d_acc;
+    cudaCheck(cudaMalloc((void**)&d_pos, sizeof(*d_pos) * args.numCars));
+    cudaCheck(cudaMalloc((void**)&d_vel, sizeof(*d_vel) * args.numCars));
+    cudaCheck(cudaMalloc((void**)&d_acc, sizeof(*d_acc) * args.numCars));
+
+    double *d_pos_res, *d_vel_res;
+    cudaCheck(
+        cudaMalloc((void**)&d_pos_res, sizeof(*d_pos_res) * args.numCars));
+    cudaCheck(
+        cudaMalloc((void**)&d_vel_res, sizeof(*d_vel_res) * args.numCars));
+
+    while (timestamp < END_TIME) {
+        main_loop(args,
+                  cars,
+                  lanes,
+                  laneChanges,
+                  d_pos,
+                  d_vel,
+                  d_acc,
+                  d_pos_res,
+                  d_vel_res,
+                  blocksPerGrid,
+                  threadsPerBlock);
+
+        // clang-format off
+        #ifdef WRITE_TO_CSV
+		write_car_data(
+                csv, timestamp, lanes, cars, args);
+        #endif // WRITE_TO_CSV
+        // clang-format on
+    }
+    auto end = std::chrono::high_resolution_clock::now();
+    std::chrono::duration<double> duration = end - start;
+
+    std::cout << "Runtime Loop Duration: " << duration.count() << " seconds"
+              << std::endl;
+
+    return 0;
+}
+
+Arguments parse_args(int argc, char* argv[])
+{
+    Arguments args;
+    if (argc == 1) {
+        args.numLanes = NUM_LANES;
+        args.numCars = NUM_CARS;
+        args.maxTime = END_TIME;
+
+    } else if (argc == 4) {
+        args.numLanes = std::stoi(argv[1]);
+        args.numCars = std::stoi(argv[2]);
+        args.maxTime = std::stoi(argv[3]);
+
+    } else
+        exit(-1);
+
+    return args;
+}
+
+CarState init_cars(const Arguments& args)
+{
+    CarState cars;
+
+    cars.position = static_cast<double*>(
+        std::aligned_alloc(ALIGN, args.numCars * sizeof(double)));
+    cars.velocity = static_cast<double*>(
+        std::aligned_alloc(ALIGN, args.numCars * sizeof(double)));
+    cars.acceleration = static_cast<double*>(
+        std::aligned_alloc(ALIGN, args.numCars * sizeof(double)));
+
+    cars.lane = static_cast<uint8_t*>(malloc(args.numCars * sizeof(uint8_t)));
+
+    for (int i = 0; i < args.numCars; ++i) {
+        cars.position[i] = 100.0 * i;
+        cars.velocity[i] = 20.0;
+        cars.acceleration[i] = 0.0;
+        cars.lane[i] = 0;
+    }
+
+    cars.velocity[args.numCars - 1] = 10.0;
+
+    return cars;
+}
+
+void init_prog_state(CarState& cars,
+                     std::vector<Lane>& lanes,
+                     const Arguments& args)
+{
+    for (int i = 0; i < args.numCars; ++i) {
+        lanes[0].vehicles.push_back(i);
+        cars.lane[i] = 0;
+    }
+
+    // place all cars in lane 0
+    for (int i = 0; i < args.numCars; i++) {
+        lanes[0].vehicles.push_back(i);
+        cars.lane[i] = 0;
+    }
+}
+
+void write_car_data(CsvWriter& csv,
+                    uint64_t timestamp,
+                    const std::vector<Lane>& lanes,
+                    const CarState& cars,
+                    const Arguments& args)
+{
+    for (int laneId = 0; laneId < args.numLanes; ++laneId) {
+        const Lane& lane = lanes[laneId];
+
+        for (size_t i = 0; i < lane.vehicles.size(); ++i) {
+            int vehicle = lane.vehicles[i];
+
+            csv.wl(timestamp,
+                   laneId,
+                   vehicle,
+                   cars.velocity[vehicle],
+                   cars.position[vehicle]);
+        }
+    }
+}
+
+void sort_lanes(std::vector<Lane>& lanes, const CarState& cars)
+{
+    for (auto& lane : lanes) {
+        if (lane.vehicles.size() > 1) {
+            // clang-format off
+            #ifdef MERGESORT_IMPLEMENTATION
+			Common::merge_sort(lane.vehicles,
+							   0,
+							   static_cast<int>(lane.vehicles.size()) - 1,
+							   cars);
+
+            #elif defined(HEAPSORT_IMPLEMENTATION)
+			Common::heap_sort(lane.vehicles, cars);
+
+            #else
+            std::sort(
+                lane.vehicles.begin(), lane.vehicles.end(), [&](int a, int b) {
+                    return cars.position[a] < cars.position[b]; 
+                });
+
+            #endif
+            // clang-format on
+        }
+    }
+}
+
+void apply_lane_changes(const LaneChange& change,
+                        std::vector<Lane>& lanes,
+                        CarState& cars)
+{
+    std::vector<int>& from = lanes[change.from].vehicles;
+    std::vector<int>& to = lanes[change.to].vehicles;
+
+    int idx = Common::find_vehicle(from, change.vehicle);
+    if (idx != -1) {
+        from.erase(from.begin() + idx);
+        to.push_back(change.vehicle);
+
+        cars.lane[change.vehicle] = change.to;
+    }
+}
+
+void update_car_state(const Arguments& args,
+                      CarState& cars,
+                      std::vector<Lane>& lanes,
+                      double* d_pos,
+                      double* d_vel,
+                      double* d_acc,
+                      double* d_pos_res,
+                      double* d_vel_res,
+                      dim3 blocksPerGrid,
+                      dim3 threadsPerBlock)
+{
+    // calculate IDM acceleration
+    // TODO: we can parallelise on this because lanes are now independent
+    for (int laneId = 0; laneId < args.numLanes; ++laneId) {
+
+        const Lane& lane = lanes[laneId];
+
+        for (size_t k = 0; k < lane.vehicles.size(); ++k) {
+
+            int vehicle = lane.vehicles[k];
+
+            Neighbours neighbours = Model::get_neighbours(lane, k);
+
+            cars.acceleration[vehicle] =
+                Model::idm_acceleration(cars, vehicle, neighbours.leader);
+        }
+    }
+
+    // copy to device
+    cudaCheck(cudaMemcpy(d_pos,
+                         cars.position,
+                         sizeof(double) * args.numCars,
+                         cudaMemcpyHostToDevice));
+    cudaCheck(cudaMemcpy(d_vel,
+                         cars.velocity,
+                         sizeof(double) * args.numCars,
+                         cudaMemcpyHostToDevice));
+    cudaCheck(cudaMemcpy(d_acc,
+                         cars.acceleration,
+                         sizeof(double) * args.numCars,
+                         cudaMemcpyHostToDevice));
+
+    GpuAlgos::update_car_x_v<<<blocksPerGrid, threadsPerBlock>>>(
+        args, d_pos, d_vel, d_acc, d_pos_res, d_vel_res, dt);
+
+    cudaMemcpy(cars.position,
+               d_pos_res,
+               sizeof(*d_pos_res) * args.numCars,
+               cudaMemcpyDeviceToHost);
+    cudaMemcpy(cars.velocity,
+               d_vel_res,
+               sizeof(*d_pos_res) * args.numCars,
+               cudaMemcpyDeviceToHost);
+}
+
+void main_loop(const Arguments& args,
+               CarState& cars,
+               std::vector<Lane>& lanes,
+               std::vector<LaneChange>& laneChanges,
+               double* d_pos,
+               double* d_vel,
+               double* d_acc,
+               double* d_pos_res,
+               double* d_vel_res,
+               dim3 blocksPerGrid,
+               dim3 threadsPerBlock)
+{
+    laneChanges.clear();
+
+    // decide lane changes
+    for (int laneId = 0; laneId < args.numLanes; ++laneId) {
+        const Lane& lane = lanes[laneId];
+
+        for (size_t k = 0; k < lane.vehicles.size(); ++k) {
+
+            int vehicle = lane.vehicles[k];
+            Neighbours current = Model::get_neighbours(lane, k);
+
+            for (int dir : {-1, 1}) {
+
+                int targetLane = laneId + dir;
+
+                if (targetLane < 0 || targetLane >= args.numLanes)
+                    continue;
+
+                Neighbours target = Model::target_neighbours(
+                    lanes[targetLane], cars, cars.position[vehicle]);
+
+                if (!Model::mobil_safe(cars, vehicle, target.follower))
+                    continue;
+
+                double gain = Model::mobil_gain(cars,
+                                                vehicle,
+                                                current.leader,
+                                                current.follower,
+                                                target.leader,
+                                                target.follower);
+
+                if (gain > LANE_CHANGE_THRESHOLD) {
+                    laneChanges.push_back({vehicle, laneId, targetLane});
+                    break;
+                }
+            }
+        }
+    }
+
+    for (const LaneChange& change : laneChanges) {
+        apply_lane_changes(change, lanes, cars);
+    }
+    sort_lanes(lanes, cars);
+
+    update_car_state(args,
+                     cars,
+                     lanes,
+                     d_pos,
+                     d_vel,
+                     d_acc,
+                     d_pos_res,
+                     d_vel_res,
+                     blocksPerGrid,
+                     threadsPerBlock);
+
+    timestamp += dt;
+}
