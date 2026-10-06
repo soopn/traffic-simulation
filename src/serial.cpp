@@ -13,13 +13,6 @@
 
 #define ALIGN 32
 
-struct Arguments
-{
-    int numLanes;
-    int numCars;
-    int maxTime;
-};
-
 const char* OUT_FILE = "output.csv";
 const uint64_t END_TIME = 1000;
 

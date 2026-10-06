@@ -1,6 +1,13 @@
 #pragma once
 #include <vector>
-#include <CarState.hpp>
+#include "CarState.hpp"
+
+struct Arguments
+{
+    int numLanes;
+    int numCars;
+    int maxTime;
+};
 
 namespace Common {
 
@@ -23,10 +30,10 @@ int find_vehicle(std::vector<int>& vehicles, int targetCarId);
  * @param cars state of all cars in program
  */
 void merge(std::vector<int>& array,
-		   int left,
-		   int mid,
-		   int right,
-		   const CarState& cars);
+           int left,
+           int mid,
+           int right,
+           const CarState& cars);
 
 /**
  * @brief sort an array based on the position of cars
@@ -37,9 +44,9 @@ void merge(std::vector<int>& array,
  * @param cars state of all cars in program
  */
 void merge_sort(std::vector<int>& array,
-				int left,
-				int right,
-				const CarState& cars);
+                int left,
+                int right,
+                const CarState& cars);
 
 /**
  * @brief turn a given array into a heap

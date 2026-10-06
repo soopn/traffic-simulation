@@ -14,13 +14,6 @@
 
 #define ALIGN 64
 
-struct Arguments
-{
-    int numLanes;
-    int numCars;
-    int maxTime;
-};
-
 const char* OUT_FILE = "output.csv";
 const uint64_t END_TIME = 1000;
 
@@ -228,6 +221,7 @@ void update_car_state(const Arguments& args,
                       std::vector<Lane>& lanes)
 {
     // calculate IDM acceleration
+    // TODO: we can parallelise on this because lanes are now independent
     for (int laneId = 0; laneId < args.numLanes; ++laneId) {
 
         const Lane& lane = lanes[laneId];
@@ -244,7 +238,6 @@ void update_car_state(const Arguments& args,
     }
 
     // update velocities and positions
-    // TODO: profile this
     int i = 0;
     for (; i + 3 < args.numCars; i += 4) {
         // load 4 doubles each
@@ -263,36 +256,18 @@ void update_car_state(const Arguments& args,
         // save back into vectors
         _mm256_store_pd(cars.velocity + i, velocity);
         _mm256_store_pd(cars.position + i, position);
-
-        // cars.velocity[i] += cars.acceleration[i] * dt;
-        // if (cars.velocity[i] < 0.0)
-        //     cars.velocity[i] = 0.0;
-        // cars.position[i] += cars.velocity[i] * dt;
-        //
-        // cars.velocity[i + 1] += cars.acceleration[i + 1] * dt;
-        // if (cars.velocity[i + 1] < 0.0)
-        //     cars.velocity[i + 1] = 0.0;
-        // cars.position[i + 1] += cars.velocity[i + 1] * dt;
-        //
-        // cars.velocity[i + 2] += cars.acceleration[i + 2] * dt;
-        // if (cars.velocity[i + 2] < 0.0)
-        //     cars.velocity[i + 2] = 0.0;
-        // cars.position[i + 2] += cars.velocity[i + 2] * dt;
-        //
-        // cars.velocity[i + 3] += cars.acceleration[i + 3] * dt;
-        // if (cars.velocity[i + 3] < 0.0)
-        //     cars.velocity[i + 3] = 0.0;
-        // cars.position[i + 3] += cars.velocity[i + 3] * dt;
     }
 
     // remainder
     for (; i < args.numCars; ++i) {
-        cars.velocity[i] += cars.acceleration[i] * dt;
+        double velocity = cars.velocity[i];
+        velocity += cars.acceleration[i] * dt;
 
-        if (cars.velocity[i] < 0.0)
-            cars.velocity[i] = 0.0;
+        if (velocity < 0.0)
+            velocity = 0.0;
 
-        cars.position[i] += cars.velocity[i] * dt;
+        cars.velocity[i] = velocity;
+        cars.position[i] += velocity * dt;
     }
 }
 
