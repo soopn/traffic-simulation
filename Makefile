@@ -1,4 +1,5 @@
 CC = g++
+NVCC = nvcc
 
 CFLAGS = -Wall -pedantic -Wextra -std=c++17 -O1
 PARALLELFLAGS = -fopenmp -mavx -mfma
@@ -11,11 +12,13 @@ COMMON_SRC = $(filter-out src/serial.cpp src/parallel.cpp,$(wildcard src/*.cpp))
 
 SERIAL_SRC = $(COMMON_SRC) src/serial.cpp
 PARALLEL_SRC = $(COMMON_SRC) src/parallel.cpp
+GPU_PARALLEL_SRC = $(COMMON_SRC) src/parallel.cu
 
 SERIAL_OBJ = $(patsubst src/%.cpp,build/serial/%.o,$(SERIAL_SRC))
 PARALLEL_OBJ = $(patsubst src/%.cpp,build/parallel/%.o,$(PARALLEL_SRC))
+GPU_PARALLEL_OBJ = $(patsubst src/%.cpp,build/parallel/%.o,$(GPU_PARALLEL_SRC))
 
-.PHONY: all serial parallel debug clean visual prof
+.PHONY: all serial parallel gpu_parallel debug clean visual prof
 
 all: serial
 
@@ -24,6 +27,9 @@ serial: $(SERIAL_OBJ)
 
 parallel: $(PARALLEL_OBJ)
 	$(CC) $(CFLAGS) $(PARALLELFLAGS) $^ -o $@ $(LIBDIR) $(LDFLAGS)
+
+gpu_parallel: $(GPU_PARALLEL_OBJ)
+	$(NVCC) -O1 -Xcompiler="-mavx"  $^ -o $@ $(LIBDIR) $(LDFLAGS)
 
 # Serial compilation
 build/serial/%.o: src/%.cpp
@@ -42,7 +48,7 @@ visual:
 	python visualiser.py 100
 
 clean:
-	rm -rf build serial parallel output.csv profile* gmon.out
+	rm -rf build serial parallel gpu_parallel output.csv profile* gmon.out
 
 prof: $(SERIAL_OBJ)
 	$(CC) $(CFLAGS) -pg $^ -o serial $(LIBDIR) $(LDFLAGS)
