@@ -1,6 +1,6 @@
 compile_commands.json
 
-output.csv
+*.csv
 build/*/**
 *.gif
 *.pdf
