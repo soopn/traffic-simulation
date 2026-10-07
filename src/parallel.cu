@@ -11,7 +11,7 @@
 #include "CarState.hpp"
 #include "Common.hpp"
 #include "Model.hpp"
-#include "gpu.cuh"
+#include "GpuAlgo.cuh"
 
 #define ALIGN 64
 #define cudaCheck(expr)                                                        \
@@ -171,11 +171,11 @@ CarState init_cars(const Arguments& args)
     CarState cars;
 
     cars.position = static_cast<double*>(
-        std::aligned_alloc(ALIGN, args.numCars * sizeof(double)));
+        aligned_alloc(ALIGN, args.numCars * sizeof(double)));
     cars.velocity = static_cast<double*>(
-        std::aligned_alloc(ALIGN, args.numCars * sizeof(double)));
+        aligned_alloc(ALIGN, args.numCars * sizeof(double)));
     cars.acceleration = static_cast<double*>(
-        std::aligned_alloc(ALIGN, args.numCars * sizeof(double)));
+        aligned_alloc(ALIGN, args.numCars * sizeof(double)));
 
     cars.lane = static_cast<uint8_t*>(malloc(args.numCars * sizeof(uint8_t)));
 
