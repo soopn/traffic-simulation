@@ -18,9 +18,10 @@ SERIAL_OBJ = $(patsubst src/%.cpp,build/serial/%.o,$(SERIAL_SRC))
 PARALLEL_OBJ = $(patsubst src/%.cpp,build/parallel/%.o,$(PARALLEL_SRC))
 GPU_PARALLEL_OBJ = $(patsubst src/%.cpp,build/parallel/%.o,$(GPU_PARALLEL_SRC))
 
+.DEFAULT_GOAL: all
 .PHONY: all serial parallel gpu_parallel debug clean visual prof
 
-all: serial
+all: serial parallel gpu_parallel
 
 serial: $(SERIAL_OBJ)
 	$(CC) $(CFLAGS) $^ -o $@ $(LIBDIR) $(LDFLAGS)
