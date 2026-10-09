@@ -56,7 +56,8 @@ double model_desired_gap(double velocity, double deltaVelocity);
 double model_idm(double velocity, double deltaVelocity, double gap);
 
 /**
- * @brief returns the new acceleration of a car
+ * @brief returns the new acceleration of a car,
+ * depends on the car ahead of it
  *
  * @param cars state of all cars in program
  * @param vehicle car index of this vehicle
