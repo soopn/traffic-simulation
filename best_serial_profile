@@ -1,0 +1,73 @@
+Flat profile:
+
+Each sample counts as 0.01 seconds.
+  %   cumulative   self              self     total           
+ time   seconds   seconds    calls  Ts/call  Ts/call  name    
+ 21.96      0.36     0.36                             Common::heapify(std::vector<int, std::allocator<int> >&, int, int, CarState const&)
+  9.15      0.51     0.15                             std::vector<double, std::allocator<double> >::operator[](unsigned long) const
+  6.71      0.62     0.11                             Model::get_neighbours(Lane const&, unsigned long)
+  6.10      0.72     0.10                             Model::model_idm(double, double, double)
+  6.10      0.82     0.10                             std::enable_if<std::__and_<std::__not_<std::__is_tuple_like<int> >, std::is_move_constructible<int>, std::is_move_assignable<int> >::value, void>::type std::swap<int>(int&, int&)
+  6.10      0.92     0.10                             __gnu_cxx::__normal_iterator<int*, std::vector<int, std::allocator<int> > >::operator+(long) const
+  5.49      1.01     0.09                             Model::model_desired_gap(double, double)
+  5.19      1.10     0.09                             std::vector<int, std::allocator<int> >::operator[](unsigned long)
+  4.88      1.18     0.08                             main_loop(Arguments const&, CarState&, std::vector<Lane, std::allocator<Lane> >&, std::vector<LaneChange, std::allocator<LaneChange> >&)
+  3.66      1.24     0.06                             std::vector<int, std::allocator<int> >::operator[](unsigned long) const
+  2.44      1.28     0.04                             Model::mobil_gain(CarState const&, int, int, int, int, int)
+  2.44      1.32     0.04                             Model::idm_acceleration(CarState const&, int, int)
+  2.14      1.35     0.04                             Common::heap_sort(std::vector<int, std::allocator<int> >&, CarState const&)
+  1.83      1.38     0.03                             __gnu_cxx::__normal_iterator<int*, std::vector<int, std::allocator<int> > >::__normal_iterator(int* const&)
+  1.83      1.41     0.03                             std::remove_reference<int&>::type&& std::move<int&>(int&)
+  1.22      1.43     0.02                             __gnu_cxx::__normal_iterator<int const*, std::vector<int, std::allocator<int> > >::__normal_iterator<int*>(__gnu_cxx::__normal_iterator<int*, __gnu_cxx::__enable_if<std::__are_same<int*, int*>::__value, std::vector<int, std::allocator<int> > >::__type> const&)
+  1.22      1.45     0.02                             int* std::__copy_move<true, true, std::random_access_iterator_tag>::__copy_m<int>(int const*, int const*, int*)
+  1.22      1.47     0.02                             std::vector<int, std::allocator<int> >::_M_erase(__gnu_cxx::__normal_iterator<int*, std::vector<int, std::allocator<int> > >)
+  0.61      1.48     0.01                             update_car_state(Arguments const&, CarState&, std::vector<Lane, std::allocator<Lane> >&)
+  0.61      1.49     0.01                             Common::merge_sort(std::vector<int, std::allocator<int> >&, int, int, CarState const&)
+  0.61      1.50     0.01                             Common::find_vehicle(std::vector<int, std::allocator<int> >&, int)
+  0.61      1.51     0.01                             CarState::CarState()
+  0.61      1.52     0.01                             void __gnu_cxx::new_allocator<LaneChange>::construct<LaneChange, LaneChange>(LaneChange*, LaneChange&&)
+  0.61      1.53     0.01                             void __gnu_cxx::new_allocator<int>::construct<int, int const&>(int*, int const&)
+  0.61      1.54     0.01                             __gnu_cxx::__normal_iterator<int const*, std::vector<int, std::allocator<int> > >::__normal_iterator(int const* const&)
+  0.61      1.55     0.01                             bool __gnu_cxx::operator==<int const*, std::vector<int, std::allocator<int> > >(__gnu_cxx::__normal_iterator<int const*, std::vector<int, std::allocator<int> > > const&, __gnu_cxx::__normal_iterator<int const*, std::vector<int, std::allocator<int> > > const&)
+  0.61      1.56     0.01                             __gnu_cxx::__normal_iterator<Lane*, std::vector<Lane, std::allocator<Lane> > >::base() const
+  0.61      1.57     0.01                             std::vector<int, std::allocator<int> >::end() const
+  0.61      1.58     0.01                             std::vector<int, std::allocator<int> >::cbegin() const
+  0.61      1.59     0.01                             void std::vector<LaneChange, std::allocator<LaneChange> >::emplace_back<LaneChange>(LaneChange&&)
+  0.61      1.60     0.01                             std::vector<Lane, std::allocator<Lane> >::operator[](unsigned long)
+  0.61      1.61     0.01                             std::vector<unsigned char, std::allocator<unsigned char> >::resize(unsigned long)
+  0.61      1.62     0.01                             std::vector<unsigned char, std::allocator<unsigned char> >::operator[](unsigned long)
+  0.61      1.63     0.01                             std::vector<int, std::allocator<int> >::erase(__gnu_cxx::__normal_iterator<int const*, std::vector<int, std::allocator<int> > >)
+  0.61      1.64     0.01                             __gnu_cxx::__normal_iterator<int*, std::vector<int, std::allocator<int> > > std::__copy_move_a2<true, __gnu_cxx::__normal_iterator<int*, std::vector<int, std::allocator<int> > >, __gnu_cxx::__normal_iterator<int*, std::vector<int, std::allocator<int> > > >(__gnu_cxx::__normal_iterator<int*, std::vector<int, std::allocator<int> > >, __gnu_cxx::__normal_iterator<int*, std::vector<int, std::allocator<int> > >, __gnu_cxx::__normal_iterator<int*, std::vector<int, std::allocator<int> > >)
+
+ %         the percentage of the total running time of the
+time       program used by this function.
+
+cumulative a running sum of the number of seconds accounted
+ seconds   for by this function and those listed above it.
+
+ self      the number of seconds accounted for by this
+seconds    function alone.  This is the major sort for this
+           listing.
+
+calls      the number of times this function was invoked, if
+           this function is profiled, else blank.
+
+ self      the average number of milliseconds spent in this
+ms/call    function per call, if this function is profiled,
+	   else blank.
+
+ total     the average number of milliseconds spent in this
+ms/call    function and its descendents per call, if this
+	   function is profiled, else blank.
+
+name       the name of the function.  This is the minor sort
+           for this listing. The index shows the location of
+	   the function in the gprof listing. If the index is
+	   in parenthesis it shows where it would appear in
+	   the gprof listing if it were to be printed.
+
+Copyright (C) 2012-2018 Free Software Foundation, Inc.
+
+Copying and distribution of this file, with or without modification,
+are permitted in any medium without royalty provided the copyright
+notice and this notice are preserved.
