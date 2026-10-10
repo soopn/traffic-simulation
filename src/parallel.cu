@@ -107,12 +107,11 @@ int main(int argc, char* argv[])
 
     auto start = std::chrono::high_resolution_clock::now();
 
-    double *d_pos, *d_vel, *d_acc;
+    // gpu memory
+    double *d_pos, *d_vel, *d_acc, *d_pos_res, *d_vel_res;
     cudaCheck(cudaMalloc((void**)&d_pos, sizeof(*d_pos) * args.numCars));
     cudaCheck(cudaMalloc((void**)&d_vel, sizeof(*d_vel) * args.numCars));
     cudaCheck(cudaMalloc((void**)&d_acc, sizeof(*d_acc) * args.numCars));
-
-    double *d_pos_res, *d_vel_res;
     cudaCheck(
         cudaMalloc((void**)&d_pos_res, sizeof(*d_pos_res) * args.numCars));
     cudaCheck(
@@ -281,7 +280,7 @@ void update_car_state(const Arguments& args,
                       dim3 blocksPerGrid,
                       dim3 threadsPerBlock)
 {
-    // calculate IDM acceleration
+    // calculate IDM acceleration within lanes
     // TODO: we can parallelise on this because lanes are now independent
     for (int laneId = 0; laneId < args.numLanes; ++laneId) {
 
@@ -321,7 +320,7 @@ void update_car_state(const Arguments& args,
                cudaMemcpyDeviceToHost);
     cudaMemcpy(cars.velocity,
                d_vel_res,
-               sizeof(*d_pos_res) * args.numCars,
+               sizeof(*d_vel_res) * args.numCars,
                cudaMemcpyDeviceToHost);
 }
 

@@ -221,7 +221,7 @@ void update_car_state(const Arguments& args,
                       std::vector<Lane>& lanes)
 {
     // calculate IDM acceleration
-    // TODO: we can parallelise on this because lanes are now independent
+    // INFO: omp overhead doesnt do well with n < 100 lanes
     for (int laneId = 0; laneId < args.numLanes; ++laneId) {
 
         const Lane& lane = lanes[laneId];
