@@ -226,6 +226,28 @@ void write_car_data(CsvWriter& csv,
         }
     }
 }
+bool bitonic_sort_lane(std::vector<int>& vehicles, const double* positions)
+{
+    const int n = static_cast<int>(vehicles.size());
+
+    if (n <= 1)
+        return true;
+
+    std::vector<int> sorted_vehicles(n);
+    std::vector<double> sorted_positions(n);
+
+    if (!GpuAlgo::cuda_bitonic_sort(vehicles.data(),
+                                    positions,
+                                    sorted_vehicles.data(),
+                                    sorted_positions.data(),
+                                    n))
+    {
+        return false;
+    }
+
+    vehicles = std::move(sorted_vehicles);
+    return true;
+}
 
 void sort_lanes(std::vector<Lane>& lanes, const CarState& cars)
 {
@@ -378,7 +400,17 @@ void main_loop(const Arguments& args,
     for (const LaneChange& change : laneChanges) {
         apply_lane_changes(change, lanes, cars);
     }
-    sort_lanes(lanes, cars);
+
+    // sort_lanes(lanes, cars);
+    for (auto& lane : lanes) {
+        if (lane.vehicles.size() <= 1) {
+            continue;
+        }
+
+        if (!bitonic_sort_lane(lane.vehicles, cars.position)) {
+            throw std::runtime_error("CUDA bitonic sort failed");
+        }
+    }
 
     update_car_state(args,
                      cars,
