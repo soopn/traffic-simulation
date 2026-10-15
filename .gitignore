@@ -8,6 +8,8 @@ _*
 
 gmon.out
 
-parallel
-serial
-gpu
+# executables
+parallel.out
+serial.out
+gpu.out
+a.out
