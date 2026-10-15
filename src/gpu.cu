@@ -311,7 +311,7 @@ void update_car_state(const Arguments& args,
                          sizeof(double) * args.numCars,
                          cudaMemcpyHostToDevice));
 
-    GpuAlgos::update_car_x_v<<<blocksPerGrid, threadsPerBlock>>>(
+    GpuAlgo::update_car_x_v<<<blocksPerGrid, threadsPerBlock>>>(
         args, d_pos, d_vel, d_acc, d_pos_res, d_vel_res, dt);
 
     cudaMemcpy(cars.position,
