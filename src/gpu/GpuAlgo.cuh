@@ -15,4 +15,12 @@ __host__ bool cuda_bitonic_sort(const int* inCars,
                                 int* outCars,
                                 int n);
 
+__global__ void update_car_a(const int* lanes,
+                             const int* laneOffsets,
+                             const int* laneSizes,
+                             const double* pos,
+                             const double* vel,
+                             double* acc,
+                             int numLanes);
+
 } // namespace GpuAlgo

@@ -18,6 +18,41 @@
 
 namespace { // Anonymous namespace for hidden functions
 
+__device__ __forceinline__ double model_desired_gap(double velocity,
+                                                    double deltaVelocity)
+{
+    return MIN_GAP + velocity * MIN_TIME +
+           (velocity * deltaVelocity) /
+               (2 * std::sqrt(MAX_ACCELERATION * TARGET_DECELERATION));
+}
+
+__device__ __forceinline__ double
+model_idm(double velocity, double deltaVelocity, double gap)
+{
+    double desiredGap = model_desired_gap(velocity, deltaVelocity);
+
+    double vFree =
+        MAX_ACCELERATION * (1 - pow(velocity / TARGET_VELOCITY, MODEL_EXP));
+    double vInteraction = -MAX_ACCELERATION * pow(desiredGap / gap, 2.f);
+    double result = vFree + vInteraction;
+
+    return result;
+}
+
+__device__ __forceinline__ double
+idm_acceleration(const double* pos, const double* vel, int vehicle, int leader)
+{
+    if (leader == -1) {
+        return MAX_ACCELERATION *
+               (1.0 - std::pow(vel[vehicle] / TARGET_VELOCITY, MODEL_EXP));
+    }
+
+    double gap = pos[leader] - pos[vehicle];
+    double dv = vel[vehicle] - vel[leader];
+
+    return model_idm(vel[vehicle], dv, gap);
+}
+
 /**
  * @brief helper to get the position of the car basd on its ID
  * non-valid indexes (relative to the lane size n) are padded with INFINITY
@@ -97,6 +132,28 @@ __global__ void GpuAlgo::update_car_x_v(const double* x,
 
     x_out[gid] = x[gid] + velocity * dt;
     v_out[gid] = velocity;
+}
+
+__global__ void GpuAlgo::update_car_a(const int* lanes,
+                                      const int* laneOffsets,
+                                      const int* laneSizes,
+                                      const double* pos,
+                                      const double* vel,
+                                      double* acc,
+                                      int numLanes)
+{
+    int laneId = blockIdx.y;
+    int k = blockIdx.x * blockDim.x + threadIdx.x;
+
+    if (laneId >= numLanes || k >= laneSizes[laneId])
+        return;
+
+    int idx = laneOffsets[laneId] + k;
+    int car = lanes[idx];
+
+    int leader = (k + 1 < laneSizes[laneId]) ? lanes[idx + 1] : -1;
+
+    acc[car] = idm_acceleration(pos, vel, car, leader);
 }
 
 __host__ void GpuAlgo::bitonic_sort(int* d_cars, const double* d_pos, int n)

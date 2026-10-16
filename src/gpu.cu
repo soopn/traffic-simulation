@@ -323,23 +323,6 @@ void update_car_state(const Arguments& args,
                       dim3 blocksPerGrid,
                       dim3 threadsPerBlock)
 {
-    // calculate IDM acceleration within lanes
-    // TODO: we can parallelise on this because lanes are now independent
-    for (int laneId = 0; laneId < args.numLanes; ++laneId) {
-
-        const Lane& lane = lanes[laneId];
-
-        for (size_t k = 0; k < lane.vehicles.size(); ++k) {
-
-            int vehicle = lane.vehicles[k];
-
-            Neighbours neighbours = Model::get_neighbours(lane, k);
-
-            cars.acceleration[vehicle] =
-                Model::idm_acceleration(cars, vehicle, neighbours.leader);
-        }
-    }
-
     // copy to device
     cudaCheck(cudaMemcpy(d_pos,
                          cars.position,
@@ -353,6 +336,53 @@ void update_car_state(const Arguments& args,
                          cars.acceleration,
                          sizeof(double) * args.numCars,
                          cudaMemcpyHostToDevice));
+
+    // HACK: guaranteed that lanes contains all the cars in the program
+    size_t allLanesSize = args.numCars;
+    size_t numLanes = lanes.size();
+
+    int* allLanes = static_cast<int*>(malloc(allLanesSize * sizeof(int)));
+    int* laneOffsets = static_cast<int*>(malloc(numLanes * sizeof(int)));
+    int* laneSizes = static_cast<int*>(malloc(numLanes * sizeof(int)));
+
+    size_t offset = 0;
+    for (size_t i = 0; i < numLanes; ++i) {
+
+        size_t laneSize = lanes[i].vehicles.size();
+        laneSizes[i] = laneSize;
+        laneOffsets[i] = static_cast<int>(offset);
+
+        // copy lane data into flattened array
+        memcpy(allLanes + offset,
+               lanes[i].vehicles.data(),
+               laneSize * sizeof(int));
+
+        offset += laneSize;
+    }
+
+    // device malloc and memcpy'ing
+    int *d_laneOffsets, *d_lanes, *d_laneSizes;
+
+    cudaCheck(cudaMalloc((void**)&d_lanes, allLanesSize * sizeof(int)));
+    cudaCheck(cudaMalloc((void**)&d_laneOffsets, numLanes * sizeof(int)));
+    cudaCheck(cudaMalloc((void**)&d_laneSizes, numLanes * sizeof(int)));
+
+    cudaCheck(cudaMemcpy(
+        d_lanes, allLanes, allLanesSize * sizeof(int), cudaMemcpyHostToDevice));
+    cudaCheck(cudaMemcpy(d_laneSizes,
+                         laneSizes,
+                         numLanes * sizeof(int),
+                         cudaMemcpyHostToDevice));
+    cudaCheck(cudaMemcpy(d_laneOffsets,
+                         laneOffsets,
+                         numLanes * sizeof(int),
+                         cudaMemcpyHostToDevice));
+
+    dim3 threads(256, 1);
+    dim3 blocks((args.numCars + threads.x - 1) / threads.x, numLanes);
+
+    GpuAlgo::update_car_a<<<blocks, threads>>>(
+        d_lanes, d_laneOffsets, d_laneSizes, d_pos, d_vel, d_acc, numLanes);
 
     GpuAlgo::update_car_x_v<<<blocksPerGrid, threadsPerBlock>>>(
         d_pos, d_vel, d_acc, d_pos_res, d_vel_res, dt);
