@@ -125,3 +125,18 @@ void Common::heap_sort(std::vector<int>& array, const CarState& cars)
         heapify(array, i, 0, cars);
     }
 }
+
+size_t Common::round_to(int num, int multiple)
+{
+    if (multiple == 0)
+        return num;
+
+    int remainder = abs(num) % multiple;
+    if (remainder == 0)
+        return num;
+
+    if (num < 0)
+        return -(abs(num) - remainder);
+    else
+        return num + multiple - remainder;
+}

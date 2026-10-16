@@ -112,34 +112,19 @@ Arguments parse_args(int argc, char* argv[])
     return args;
 }
 
-size_t round_to(int num, int multiple)
-{
-    if (multiple == 0)
-        return num;
-
-    int remainder = abs(num) % multiple;
-    if (remainder == 0)
-        return num;
-
-    if (num < 0)
-        return -(abs(num) - remainder);
-    else
-        return num + multiple - remainder;
-}
-
 CarState init_cars(const Arguments& args)
 {
     CarState cars;
 
-    cars.position = static_cast<double*>(
-        aligned_alloc(ALIGN, round_to(args.numCars * sizeof(double), ALIGN)));
-    cars.velocity = static_cast<double*>(
-        aligned_alloc(ALIGN, round_to(args.numCars * sizeof(double), ALIGN)));
-    cars.acceleration = static_cast<double*>(
-        aligned_alloc(ALIGN, round_to(args.numCars * sizeof(double), ALIGN)));
+    cars.position = static_cast<double*>(aligned_alloc(
+        ALIGN, Common::round_to(args.numCars * sizeof(double), ALIGN)));
+    cars.velocity = static_cast<double*>(aligned_alloc(
+        ALIGN, Common::round_to(args.numCars * sizeof(double), ALIGN)));
+    cars.acceleration = static_cast<double*>(aligned_alloc(
+        ALIGN, Common::round_to(args.numCars * sizeof(double), ALIGN)));
 
     cars.lane = static_cast<uint8_t*>(
-        malloc(round_to(args.numCars * sizeof(uint8_t), ALIGN)));
+        malloc(Common::round_to(args.numCars * sizeof(uint8_t), ALIGN)));
 
     for (int i = 0; i < args.numCars; ++i) {
         cars.position[i] = 100.0 * i;

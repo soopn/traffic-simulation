@@ -60,4 +60,13 @@ void heapify(std::vector<int>& array, int n, int i, const CarState& cars);
 
 void heap_sort(std::vector<int>& array, const CarState& cars);
 
+/**
+ * @brief rounds the num to the next multiple
+ *
+ * @param num input number
+ * @param multiple desired next multiple
+ * @return result of rounding
+ */
+size_t round_to(int num, int multiple);
+
 } // namespace Common
