@@ -42,6 +42,10 @@ void write_car_data(CsvWriter& csv,
                     const CarState& cars,
                     const Arguments& args);
 void sort_lanes(std::vector<Lane>& lanes, const CarState& cars);
+void decide_lane_changes(const Arguments& args,
+                         CarState& cars,
+                         std::vector<Lane>& lanes,
+                         std::vector<LaneChange>& laneChanges);
 void apply_lane_changes(const LaneChange& change,
                         std::vector<Lane>& lanes,
                         CarState& cars);
@@ -195,6 +199,47 @@ void sort_lanes(std::vector<Lane>& lanes, const CarState& cars)
         }
     }
 }
+void decide_lane_changes(const Arguments& args,
+                         CarState& cars,
+                         std::vector<Lane>& lanes,
+                         std::vector<LaneChange>& laneChanges)
+{
+    for (int laneId = 0; laneId < args.numLanes; ++laneId) {
+        const Lane& lane = lanes[laneId];
+
+        for (size_t k = 0; k < lane.vehicles.size(); ++k) {
+
+            int vehicle = lane.vehicles[k];
+            Neighbours current = Model::get_neighbours(lane, k);
+
+            for (int dir : {-1, 1}) {
+
+                int targetLane = laneId + dir;
+
+                if (targetLane < 0 || targetLane >= args.numLanes)
+                    continue;
+
+                Neighbours target = Model::target_neighbours(
+                    lanes[targetLane], cars, cars.position[vehicle]);
+
+                if (!Model::mobil_safe(cars, vehicle, target.follower))
+                    continue;
+
+                double gain = Model::mobil_gain(cars,
+                                                vehicle,
+                                                current.leader,
+                                                current.follower,
+                                                target.leader,
+                                                target.follower);
+
+                if (gain > LANE_CHANGE_THRESHOLD) {
+                    laneChanges.push_back({vehicle, laneId, targetLane});
+                    break;
+                }
+            }
+        }
+    }
+}
 
 void apply_lane_changes(const LaneChange& change,
                         std::vector<Lane>& lanes,
@@ -274,46 +319,12 @@ void main_loop(const Arguments& args,
 {
     laneChanges.clear();
 
-    // decide lane changes
-    for (int laneId = 0; laneId < args.numLanes; ++laneId) {
-        const Lane& lane = lanes[laneId];
-
-        for (size_t k = 0; k < lane.vehicles.size(); ++k) {
-
-            int vehicle = lane.vehicles[k];
-            Neighbours current = Model::get_neighbours(lane, k);
-
-            for (int dir : {-1, 1}) {
-
-                int targetLane = laneId + dir;
-
-                if (targetLane < 0 || targetLane >= args.numLanes)
-                    continue;
-
-                Neighbours target = Model::target_neighbours(
-                    lanes[targetLane], cars, cars.position[vehicle]);
-
-                if (!Model::mobil_safe(cars, vehicle, target.follower))
-                    continue;
-
-                double gain = Model::mobil_gain(cars,
-                                                vehicle,
-                                                current.leader,
-                                                current.follower,
-                                                target.leader,
-                                                target.follower);
-
-                if (gain > LANE_CHANGE_THRESHOLD) {
-                    laneChanges.push_back({vehicle, laneId, targetLane});
-                    break;
-                }
-            }
-        }
-    }
+    decide_lane_changes(args, cars, lanes, laneChanges);
 
     for (const LaneChange& change : laneChanges) {
         apply_lane_changes(change, lanes, cars);
     }
+
     sort_lanes(lanes, cars);
 
     update_car_state(args, cars, lanes);
