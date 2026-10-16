@@ -16,6 +16,14 @@
 
 namespace { // Anonymous namespace for hidden functions
 
+/**
+ * @brief helper to get the position of the car basd on its ID
+ * non-valid indexes (relative to the lane size n) are padded with INFINITY
+ *
+ * @param carId desired car id
+ * @param pos array of all positions of vehicles in the program
+ * @param n number of cars in the lane
+ */
 __device__ double get_position(int carId, const double* pos, int n)
 {
     if (carId < 0 || carId >= n)
@@ -24,6 +32,14 @@ __device__ double get_position(int carId, const double* pos, int n)
     return pos[carId];
 }
 
+/**
+ * @brief kernel to launch bitonic sort on pairs of elements in the array
+ *
+ * @param cars array of all car ids in the lane
+ * @param pos array of all car positions in the program
+ * @param j index to get the partnering pair
+ * @param k index for the direction of this thread's bitonic sequence
+ */
 __global__ void
 bitonic_sort_kernel(int* cars, const double* pos, int n, int j, int k)
 {
@@ -60,6 +76,16 @@ bitonic_sort_kernel(int* cars, const double* pos, int n, int j, int k)
 
 } // namespace
 
+/**
+ * @brief kernel to update all the cars' states in the program
+ *
+ * @param x read only array of all car positions in the program
+ * @param v read only array of all car velocities in the program
+ * @param a read only array of all car accelerations in the program
+ * @param x_out output array for the new updated positions of all cars
+ * @param v_out output array for the new updated velocities of all cars
+ * @param dt global change in time every timestep
+ */
 __global__ void GpuAlgo::update_car_x_v(const Arguments& args,
                                         const double* x,
                                         const double* v,
@@ -97,6 +123,14 @@ __host__ void GpuAlgo::bitonic_sort(int* d_cars, const double* d_pos, int n)
     }
 }
 
+/**
+ * @brief helper to pad the input array and launch cuda kernels
+ *
+ * @param inCars array of all car ids in the lane
+ * @param inPos array of all car positions in the program
+ * @param output array to store sorted cars within lane
+ * @param n lane size
+ */
 __host__ bool GpuAlgo::cuda_bitonic_sort(const int* inCars,
                                          const double* inPos,
                                          int* outCars,
