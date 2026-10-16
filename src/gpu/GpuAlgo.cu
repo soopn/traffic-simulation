@@ -1,5 +1,6 @@
 #include "GpuAlgo.cuh"
 #include <cstdio>
+#include <vector>
 
 #define cudaCheck(expr)                                                        \
     do {                                                                       \
@@ -86,8 +87,7 @@ bitonic_sort_kernel(int* cars, const double* pos, int n, int j, int k)
  * @param v_out output array for the new updated velocities of all cars
  * @param dt global change in time every timestep
  */
-__global__ void GpuAlgo::update_car_x_v(const Arguments& args,
-                                        const double* x,
+__global__ void GpuAlgo::update_car_x_v(const double* x,
                                         const double* v,
                                         const double* a,
                                         double* x_out,

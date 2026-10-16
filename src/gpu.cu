@@ -236,11 +236,8 @@ bool bitonic_sort_lane(std::vector<int>& vehicles, const double* positions)
     std::vector<int> sorted_vehicles(n);
     std::vector<double> sorted_positions(n);
 
-    if (!GpuAlgo::cuda_bitonic_sort(vehicles.data(),
-                                    positions,
-                                    sorted_vehicles.data(),
-                                    sorted_positions.data(),
-                                    n))
+    if (!GpuAlgo::cuda_bitonic_sort(
+            vehicles.data(), positions, sorted_vehicles.data(), n))
     {
         return false;
     }
@@ -334,7 +331,7 @@ void update_car_state(const Arguments& args,
                          cudaMemcpyHostToDevice));
 
     GpuAlgo::update_car_x_v<<<blocksPerGrid, threadsPerBlock>>>(
-        args, d_pos, d_vel, d_acc, d_pos_res, d_vel_res, dt);
+        d_pos, d_vel, d_acc, d_pos_res, d_vel_res, dt);
 
     cudaMemcpy(cars.position,
                d_pos_res,
