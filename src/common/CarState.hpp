@@ -11,6 +11,7 @@ struct CarState
 
     uint8_t* lane;
 
+    // BUG: segfaults when called but only with nvcc?
     ~CarState()
     {
         std::free((double*)this->position);

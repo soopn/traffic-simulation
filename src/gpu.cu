@@ -144,6 +144,13 @@ int main(int argc, char* argv[])
     std::cout << "Runtime Loop Duration: " << duration.count() << " seconds"
               << std::endl;
 
+    // freeing
+    cudaFree(d_pos);
+    cudaFree(d_vel);
+    cudaFree(d_acc);
+    cudaFree(d_pos_res);
+    cudaFree(d_vel_res);
+
     return 0;
 }
 
