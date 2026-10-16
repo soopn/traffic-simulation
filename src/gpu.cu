@@ -93,6 +93,7 @@ int main(int argc, char* argv[])
 
     init_prog_state(cars, lanes, args);
 
+    // TODO: optimise this, update loop is only 1D
     dim3 threadsPerBlock(32, 32);
     dim3 blocksPerGrid(
         (args.numCars + threadsPerBlock.x - 1) / threadsPerBlock.x,
@@ -194,11 +195,6 @@ void init_prog_state(CarState& cars,
                      std::vector<Lane>& lanes,
                      const Arguments& args)
 {
-    for (int i = 0; i < args.numCars; ++i) {
-        lanes[0].vehicles.push_back(i);
-        cars.lane[i] = 0;
-    }
-
     // place all cars in lane 0
     for (int i = 0; i < args.numCars; i++) {
         lanes[0].vehicles.push_back(i);

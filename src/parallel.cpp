@@ -141,11 +141,6 @@ void init_prog_state(CarState& cars,
                      std::vector<Lane>& lanes,
                      const Arguments& args)
 {
-    for (int i = 0; i < args.numCars; ++i) {
-        lanes[0].vehicles.push_back(i);
-        cars.lane[i] = 0;
-    }
-
     // place all cars in lane 0
     for (int i = 0; i < args.numCars; i++) {
         lanes[0].vehicles.push_back(i);

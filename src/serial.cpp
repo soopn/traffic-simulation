@@ -58,11 +58,6 @@ int main(int argc, char* argv[])
     std::vector<LaneChange> laneChanges;
 
     std::vector<Lane> lanes(args.numLanes);
-    for (int i = 0; i < args.numCars; ++i) {
-        lanes[0].vehicles.push_back(i);
-        cars.lane[i] = 0;
-    }
-
     // place all cars in lane 0
     for (int i = 0; i < args.numCars; i++) {
         lanes[0].vehicles.push_back(i);
