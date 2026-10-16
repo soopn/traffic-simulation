@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <cstddef>
 #include <iostream>
 #include <chrono>
 #include <cstdint>
@@ -45,6 +46,7 @@ const double dt = 0.1;
 // const __m256d ZERO_VEC = _mm256_setzero_pd();
 
 Arguments parse_args(int argc, char* argv[]);
+// TODO: move to Common header
 size_t round_to(int num, int multiple);
 CarState init_cars(const Arguments& args);
 void init_prog_state(CarState& cars,
@@ -246,18 +248,21 @@ void write_car_data(CsvWriter& csv,
         }
     }
 }
-bool bitonic_sort_lane(std::vector<int>& vehicles, const double* positions)
+
+bool bitonic_sort_lane(std::vector<int>& vehicles,
+                       const double* positions,
+                       size_t numCars)
 {
     const int n = static_cast<int>(vehicles.size());
 
     if (n <= 1)
         return true;
 
+    // TODO: use cstyle arrays instead
     std::vector<int> sorted_vehicles(n);
-    std::vector<double> sorted_positions(n);
 
     if (!GpuAlgo::cuda_bitonic_sort(
-            vehicles.data(), positions, sorted_vehicles.data(), n))
+            vehicles.data(), positions, numCars, sorted_vehicles.data(), n))
     {
         return false;
     }
@@ -283,8 +288,7 @@ void sort_lanes(std::vector<Lane>& lanes, const CarState& cars)
             #else
             std::sort(
                 lane.vehicles.begin(), lane.vehicles.end(), [&](int a, int b) {
-                    return cars.position[a] < cars.position[b]; 
-                });
+                    return cars.position[a] < cars.position[b]; });
 
             #endif
             // clang-format on
@@ -424,7 +428,7 @@ void main_loop(const Arguments& args,
             continue;
         }
 
-        if (!bitonic_sort_lane(lane.vehicles, cars.position)) {
+        if (!bitonic_sort_lane(lane.vehicles, cars.position, args.numCars)) {
             throw std::runtime_error("CUDA bitonic sort failed");
         }
     }

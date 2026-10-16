@@ -1,4 +1,5 @@
 #include "GpuAlgo.cuh"
+#include "Model.hpp"
 #include <cstdio>
 #include <vector>
 
@@ -25,12 +26,9 @@ namespace { // Anonymous namespace for hidden functions
  * @param pos array of all positions of vehicles in the program
  * @param n number of cars in the lane
  */
-__device__ double get_position(int carId, const double* pos, int n)
+__device__ __forceinline__ double get_position(int car, const double* pos)
 {
-    if (carId < 0 || carId >= n)
-        return INFINITY;
-
-    return pos[carId];
+    return (car < 0) ? INFINITY : pos[car]; // #include <math_constants.h>
 }
 
 /**
@@ -38,40 +36,33 @@ __device__ double get_position(int carId, const double* pos, int n)
  *
  * @param cars array of all car ids in the lane
  * @param pos array of all car positions in the program
+ * @param number of cars in lane
  * @param j index to get the partnering pair
  * @param k index for the direction of this thread's bitonic sequence
  */
+
 __global__ void
 bitonic_sort_kernel(int* cars, const double* pos, int n, int j, int k)
 {
     int i = blockIdx.x * blockDim.x + threadIdx.x;
-
     if (i >= n)
         return;
 
     int partner = i ^ j;
-
-    // Each pair must be processed by exactly one thread.
     if (partner <= i || partner >= n)
         return;
 
-    double pos_i = get_position(cars[i], pos, n);
-    double pos_partner = get_position(cars[partner], pos, n);
+    int ci = cars[i];
+    int cp = cars[partner];
+    double pi = get_position(ci, pos);
+    double pp = get_position(cp, pos);
 
-    // when final stage (k == n) sorts the entire array ascending.
     bool ascending = ((i & k) == 0);
-
-    bool swap;
-    if (ascending) {
-        swap = pos_i > pos_partner;
-    } else {
-        swap = pos_i < pos_partner;
-    }
+    bool swap = ascending ? (pi > pp) : (pi < pp);
 
     if (swap) {
-        int tmp = cars[i];
-        cars[i] = cars[partner];
-        cars[partner] = tmp;
+        cars[i] = cp;
+        cars[partner] = ci;
     }
 }
 
@@ -131,61 +122,41 @@ __host__ void GpuAlgo::bitonic_sort(int* d_cars, const double* d_pos, int n)
  * @param output array to store sorted cars within lane
  * @param n lane size
  */
-__host__ bool GpuAlgo::cuda_bitonic_sort(const int* inCars,
-                                         const double* inPos,
-                                         int* outCars,
-                                         int n)
+__host__ bool GpuAlgo::cuda_bitonic_sort(
+    const int* inCars, const double* inPos, int total_cars, int* outCars, int n)
 {
-    if (n <= 0 || inCars == nullptr || inPos == nullptr || outCars == nullptr) {
+    if (n <= 0 || total_cars <= 0 || !inCars || !inPos || !outCars)
         return false;
-    }
 
-    // bitonic sort requires a power-of-two array size.
-    unsigned long padded_n = 1;
-
+    int padded_n = 1;
     while (padded_n < n) {
-        // avoid overflow
-        if (padded_n > std::numeric_limits<long>::max() / 2)
+        if (padded_n > std::numeric_limits<int>::max() / 2)
             return false;
-
         padded_n <<= 1;
     }
 
-    std::vector<int> h_cars(padded_n, -1);
-
-    std::vector<double> h_pos(padded_n,
-                              std::numeric_limits<double>::infinity());
-
-    for (int i = 0; i < n; ++i) {
-        h_cars[i] = inCars[i];
-        h_pos[i] = inPos[i];
-    }
+    std::vector<int> h_cars(padded_n, -1); // -1 = padding sentinel
+    std::copy(inCars, inCars + n, h_cars.begin());
 
     int* d_cars;
     double* d_pos;
+    cudaCheck(cudaMalloc(&d_cars, padded_n * sizeof(int)));
+    cudaCheck(cudaMalloc(&d_pos, total_cars * sizeof(double)));
 
-    cudaCheck(
-        cudaMalloc(reinterpret_cast<void**>(&d_cars), padded_n * sizeof(int)));
-    cudaCheck(cudaMalloc(reinterpret_cast<void**>(&d_pos),
-                         padded_n * sizeof(double)));
-
-    // copy required memory
     cudaCheck(cudaMemcpy(
         d_cars, h_cars.data(), padded_n * sizeof(int), cudaMemcpyHostToDevice));
-    cudaCheck(cudaMemcpy(d_pos,
-                         h_pos.data(),
-                         padded_n * sizeof(double),
-                         cudaMemcpyHostToDevice));
+    cudaCheck(cudaMemcpy(
+        d_pos, inPos, total_cars * sizeof(double), cudaMemcpyHostToDevice));
 
     bitonic_sort(d_cars, d_pos, padded_n);
+
+    cudaCheck(cudaGetLastError());
     cudaCheck(cudaDeviceSynchronize());
 
     cudaCheck(
         cudaMemcpy(outCars, d_cars, n * sizeof(int), cudaMemcpyDeviceToHost));
 
-    // freeing
     cudaFree(d_cars);
     cudaFree(d_pos);
-
     return true;
 }
