@@ -440,11 +440,13 @@ void main_loop(const Arguments& args,
 {
     laneChanges.clear();
 
+    // TODO: cudaify you
     decide_lane_changes(args, cars, lanes, laneChanges);
 
-    for (const LaneChange& change : laneChanges) {
-        apply_lane_changes(change, lanes, cars);
-    }
+    // for (const LaneChange& change : laneChanges) {
+    //     apply_lane_changes(change, lanes, cars);
+    // }
+    GpuAlgo::apply_lane_changes(laneChanges, args.numCars, lanes, cars);
 
     // sort_lanes(lanes, cars);
     for (auto& lane : lanes) {

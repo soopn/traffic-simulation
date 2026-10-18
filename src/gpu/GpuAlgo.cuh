@@ -1,3 +1,4 @@
+#include "CarState.hpp"
 namespace GpuAlgo {
 
 __global__ void update_car_x_v(const double* x,
@@ -22,5 +23,14 @@ __global__ void update_car_a(const int* lanes,
                              const double* vel,
                              double* acc,
                              int numLanes);
+
+__global__ void apply_lane_changes_kernel(const LaneChange* laneChanges,
+                                          int numChanges,
+                                          int* carLanes);
+
+__host__ void apply_lane_changes(std::vector<LaneChange>& laneChanges,
+                                 size_t numCars,
+                                 std::vector<Lane>& lanes,
+                                 CarState& cars);
 
 } // namespace GpuAlgo

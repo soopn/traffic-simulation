@@ -1,3 +1,4 @@
+#include "CarState.hpp"
 #include "GpuAlgo.cuh"
 #include "Model.hpp"
 #include <cstdio>
@@ -207,7 +208,6 @@ __host__ bool GpuAlgo::cuda_bitonic_sort(
 
     bitonic_sort(d_cars, d_pos, padded_n);
 
-    cudaCheck(cudaGetLastError());
     cudaCheck(cudaDeviceSynchronize());
 
     cudaCheck(
@@ -216,4 +216,84 @@ __host__ bool GpuAlgo::cuda_bitonic_sort(
     cudaFree(d_cars);
     cudaFree(d_pos);
     return true;
+}
+
+__global__ void GpuAlgo::apply_lane_changes_kernel(
+    const LaneChange* laneChanges, int numChanges, int* carLanes)
+{
+    int t = blockIdx.x * blockDim.x + threadIdx.x;
+    if (t >= numChanges)
+        return;
+
+    const LaneChange change = laneChanges[t];
+
+    // swap but lock on mutex for safety
+    atomicCAS(&carLanes[change.vehicle], change.from, change.to);
+}
+
+// TODO: remove the copying boilerplate after we refactor the whole fucking
+// thing to cstyle arrays
+__host__ void GpuAlgo::apply_lane_changes(std::vector<LaneChange>& laneChanges,
+                                          size_t numCars,
+                                          std::vector<Lane>& lanes,
+                                          CarState& cars)
+{
+    std::vector<int> carLane(numCars);
+
+    for (size_t i = 0; i < numCars; ++i) {
+        carLane[i] = static_cast<int>(cars.lane[i]);
+    }
+
+    int* d_carLane;
+    LaneChange* d_laneChanges;
+
+    cudaCheck(cudaMalloc(reinterpret_cast<void**>(&d_carLane),
+                         numCars * sizeof(int)));
+    cudaCheck(cudaMemcpy(d_carLane,
+                         carLane.data(),
+                         numCars * sizeof(int),
+                         cudaMemcpyHostToDevice));
+
+    if (!laneChanges.empty()) {
+        cudaCheck(cudaMalloc(reinterpret_cast<void**>(&d_laneChanges),
+                             laneChanges.size() * sizeof(LaneChange)));
+
+        cudaCheck(cudaMemcpy(d_laneChanges,
+                             laneChanges.data(),
+                             laneChanges.size() * sizeof(LaneChange),
+                             cudaMemcpyHostToDevice));
+
+        // TODO: could likely be a #define
+        int threads = 256;
+        int blocks =
+            (static_cast<int>(laneChanges.size()) + threads - 1) / threads;
+
+        GpuAlgo::apply_lane_changes_kernel<<<blocks, threads>>>(
+            d_laneChanges, static_cast<int>(laneChanges.size()), d_carLane);
+        cudaCheck(cudaDeviceSynchronize());
+    }
+
+    // copy updated lane assignments back
+    cudaCheck(cudaMemcpy(carLane.data(),
+                         d_carLane,
+                         numCars * sizeof(int),
+                         cudaMemcpyDeviceToHost));
+
+    // copy all lane lookups back
+    for (size_t i = 0; i < numCars; ++i) {
+        cars.lane[i] = static_cast<uint8_t>(carLane[i]);
+    }
+
+    cudaFree(d_laneChanges);
+    cudaFree(d_carLane);
+
+    // update lanes back
+    for (Lane& lane : lanes) {
+        lane.vehicles.clear();
+    }
+    for (size_t vehicle = 0; vehicle < numCars; ++vehicle) {
+        int laneId = carLane[vehicle];
+
+        lanes[laneId].vehicles.push_back(static_cast<int>(vehicle));
+    }
 }
