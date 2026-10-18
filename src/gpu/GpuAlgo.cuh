@@ -33,4 +33,15 @@ __host__ void apply_lane_changes(std::vector<LaneChange>& laneChanges,
                                  std::vector<Lane>& lanes,
                                  CarState& cars);
 
+__global__ void decide_lane_changes_kernel(const double* pos,
+                                           const double* vel,
+                                           const double* acc,
+                                           const uint8_t* lane,
+                                           const int* laneOffsets,
+                                           const int* laneSizes,
+                                           int numLanes,
+                                           int numSlots,
+                                           int numCars,
+                                           LaneChange* out);
+
 } // namespace GpuAlgo

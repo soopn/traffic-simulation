@@ -4,6 +4,8 @@
 #include <cstdio>
 #include <vector>
 
+const double LANE_CHANGE_THRESHOLD = 0.2;
+
 #define cudaCheck(expr)                                                        \
     do {                                                                       \
         cudaError_t e = (expr);                                                \
@@ -54,61 +56,46 @@ idm_acceleration(const double* pos, const double* vel, int vehicle, int leader)
     return model_idm(vel[vehicle], dv, gap);
 }
 
-__device__ __forceinline__ double
-idm_acceleration(const CarState& cars, int vehicle, int leader)
-{
-    if (leader == -1) {
-        return MAX_ACCELERATION *
-               (1.0 -
-                std::pow(cars.velocity[vehicle] / TARGET_VELOCITY, MODEL_EXP));
-    }
-
-    double gap = cars.position[leader] - cars.position[vehicle];
-    double dv = cars.velocity[vehicle] - cars.velocity[leader];
-
-    return model_idm(cars.velocity[vehicle], dv, gap);
-}
-
 __device__ __forceinline__ bool
-mobil_safe(const CarState& cars, int vehicle, int newFollower)
+mobil_safe(const double* pos, const double* vel, int vehicle, int newFollower)
 {
     if (newFollower == -1)
         return true;
 
-    double gap = cars.position[vehicle] - cars.position[newFollower];
-    double dv = cars.velocity[newFollower] - cars.velocity[vehicle];
-    double a = model_idm(cars.velocity[newFollower], dv, gap);
+    double gap = pos[vehicle] - pos[newFollower];
+    double dv = vel[newFollower] - vel[vehicle];
+    double a = model_idm(vel[newFollower], dv, gap);
 
     return a > -SAFE_BRAKING;
 }
 
-__device__ __forceinline__ double mobil_gain(const CarState& cars,
+__device__ __forceinline__ double mobil_gain(const double* pos,
+                                             const double* vel,
                                              int vehicle,
                                              int oldLeader,
                                              int oldFollower,
                                              int newLeader,
                                              int newFollower)
 {
-    double a_old = idm_acceleration(cars, vehicle, oldLeader);
-    double a_new = idm_acceleration(cars, vehicle, newLeader);
+    double a_old = idm_acceleration(pos, vel, vehicle, oldLeader);
+    double a_new = idm_acceleration(pos, vel, vehicle, newLeader);
 
     double self_gain = a_new - a_old;
     double follower_effect = 0.0;
 
     if (newFollower != -1) {
-        double before = idm_acceleration(cars, newFollower, newLeader);
+        double before = idm_acceleration(pos, vel, newFollower, newLeader);
 
-        double after =
-            model_idm(cars.velocity[newFollower],
-                      cars.velocity[newFollower] - cars.velocity[vehicle],
-                      cars.position[vehicle] - cars.position[newFollower]);
+        double after = model_idm(vel[newFollower],
+                                 vel[newFollower] - vel[vehicle],
+                                 pos[vehicle] - pos[newFollower]);
 
         follower_effect += after - before;
     }
 
     if (oldFollower != -1) {
-        double before = idm_acceleration(cars, oldFollower, vehicle);
-        double after = idm_acceleration(cars, oldFollower, oldLeader);
+        double before = idm_acceleration(pos, vel, oldFollower, vehicle);
+        double after = idm_acceleration(pos, vel, oldFollower, oldLeader);
 
         follower_effect += after - before;
     }
@@ -378,4 +365,66 @@ __host__ void GpuAlgo::apply_lane_changes(std::vector<LaneChange>& laneChanges,
 
         lanes[laneId].vehicles.push_back(static_cast<int>(vehicle));
     }
+}
+
+__global__ void GpuAlgo::decide_lane_changes_kernel(const double* pos,
+                                                    const double* vel,
+                                                    const double* acc,
+                                                    const uint8_t* lane,
+                                                    const int* laneOffsets,
+                                                    const int* laneVehicles,
+                                                    int numLanes,
+                                                    int numSlots,
+                                                    int numCars,
+                                                    LaneChange* out)
+{
+    int tid = blockIdx.x * blockDim.x + threadIdx.x;
+    if (tid >= numSlots)
+        return;
+
+    int vehicle = laneVehicles[tid];
+    int laneId = lane[vehicle];
+    int begin = laneOffsets[laneId];
+    int end = laneOffsets[laneId + 1];
+
+    Neighbours current;
+    current.leader = (tid + 1 < end) ? laneVehicles[tid + 1] : -1;
+    current.follower = (tid - 1 >= begin) ? laneVehicles[tid - 1] : -1;
+
+    LaneChange result;
+    result.vehicle = -1;
+
+    for (int dir = -1; dir <= 1; dir += 2) {
+        int targetLane = laneId + dir;
+        if (targetLane < 0 || targetLane >= numLanes)
+            continue;
+
+        Neighbours target = target_neighbours(laneVehicles,
+                                              laneOffsets[targetLane],
+                                              laneOffsets[targetLane + 1],
+                                              pos,
+                                              pos[vehicle]);
+
+        if (!mobil_safe(pos, vel, vehicle, target.follower))
+            continue;
+
+        double gain = mobil_gain(pos,
+                                 vel,
+                                 vehicle,
+                                 current.leader,
+                                 current.follower,
+                                 target.leader,
+                                 target.follower);
+
+        if (gain > LANE_CHANGE_THRESHOLD) {
+            result.vehicle = vehicle;
+            result.from = laneId;
+            result.to = targetLane;
+
+            // only the first decided lane change is taken
+            break;
+        }
+    }
+
+    out[tid] = result;
 }
