@@ -438,10 +438,7 @@ void main_loop(const Arguments& args,
                dim3 blocksPerGrid,
                dim3 threadsPerBlock)
 {
-    // TODO: find someway to remove you
-    laneChanges.clear();
 
-    // decide_lane_changes(args, cars, lanes, laneChanges);
     cudaCheck(cudaMemcpy(d_pos,
                          cars.position,
                          sizeof(double) * args.numCars,
@@ -455,84 +452,15 @@ void main_loop(const Arguments& args,
                          sizeof(double) * args.numCars,
                          cudaMemcpyHostToDevice));
 
-    std::vector<int> h_offsets;
-    std::vector<int> h_vehicles;
-    std::vector<LaneChange> h_slotChanges;
-
-    if (h_offsets.empty()) {
-        h_offsets.resize(args.numLanes + 1);
-        h_vehicles.reserve(args.numCars);
-        h_slotChanges.resize(args.numCars);
-    }
-
-    h_vehicles.clear();
-    h_offsets[0] = 0;
-    for (int l = 0; l < args.numLanes; ++l) {
-        const std::vector<int>& v = lanes[l].vehicles;
-        h_vehicles.insert(h_vehicles.end(), v.begin(), v.end());
-        h_offsets[l + 1] = static_cast<int>(h_vehicles.size());
-    }
-    const int numSlots = static_cast<int>(h_vehicles.size());
-
-    uint8_t* d_lane;
-    int *d_laneOffsets, *d_laneVehicles;
-    cudaCheck(cudaMalloc(reinterpret_cast<void**>(&d_lane),
-                         args.numCars * sizeof(int)));
-    cudaCheck(cudaMalloc(reinterpret_cast<void**>(&d_laneOffsets),
-                         (args.numLanes + 1) * sizeof(int)));
-    cudaCheck(cudaMalloc(reinterpret_cast<void**>(&d_laneVehicles),
-                         numSlots * sizeof(int)));
-    cudaCheck(cudaMemcpy(d_lane,
-                         cars.lane,
-                         args.numCars * sizeof(uint8_t),
-                         cudaMemcpyHostToDevice));
-    cudaCheck(cudaMemcpy(d_laneOffsets,
-                         h_offsets.data(),
-                         (args.numLanes + 1) * sizeof(int),
-                         cudaMemcpyHostToDevice));
-    cudaCheck(cudaMemcpy(d_laneVehicles,
-                         h_vehicles.data(),
-                         numSlots * sizeof(int),
-                         cudaMemcpyHostToDevice));
-
-    if (numSlots > 0) {
-        const int threads = 256;
-        const int blocks = (numSlots + threads - 1) / threads;
-
-        LaneChange* d_slotChanges;
-        cudaCheck(cudaMalloc(reinterpret_cast<void**>(&d_slotChanges),
-                             numSlots * sizeof(LaneChange)));
-        GpuAlgo::decide_lane_changes_kernel<<<blocks, threads>>>(d_pos,
-                                                                 d_vel,
-                                                                 d_acc,
-                                                                 d_lane,
-                                                                 d_laneOffsets,
-                                                                 d_laneVehicles,
-                                                                 args.numLanes,
-                                                                 numSlots,
-                                                                 args.numCars,
-                                                                 d_slotChanges);
-
-        cudaCheck(cudaDeviceSynchronize());
-        cudaCheck(cudaMemcpy(h_slotChanges.data(),
-                             d_slotChanges,
-                             numSlots * sizeof(LaneChange),
-                             cudaMemcpyDeviceToHost));
-
-        for (int i = 0; i < numSlots; ++i) {
-
-            if (h_slotChanges[i].vehicle >= 0) {
-                laneChanges.push_back(h_slotChanges[i]);
-            }
-        }
-        cudaFree(d_slotChanges);
-    }
-
-    cudaFree(d_lane);
-    cudaFree(d_laneOffsets);
-    cudaFree(d_laneVehicles);
-    // devide_lane_changes_kernel<<<255,256>>>(d_pos,d_vel,d_acc,d_carLane,
-    // d_laneOffsets, d_laneSizes, args.numLanes, args.);
+    // decide_lane_changes(args, cars, lanes, laneChanges);
+    GpuAlgo::decide_lane_changes(cars,
+                                 lanes,
+                                 laneChanges,
+                                 d_pos,
+                                 d_vel,
+                                 d_acc,
+                                 args.numCars,
+                                 args.numLanes);
 
     // for (const LaneChange& change : laneChanges) {
     //     apply_lane_changes(change, lanes, cars);

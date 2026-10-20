@@ -428,3 +428,91 @@ __global__ void GpuAlgo::decide_lane_changes_kernel(const double* pos,
 
     out[tid] = result;
 }
+
+__host__ void GpuAlgo::decide_lane_changes(CarState& cars,
+                                           std::vector<Lane>& lanes,
+                                           std::vector<LaneChange>& laneChanges,
+                                           const double* d_pos,
+                                           const double* d_vel,
+                                           const double* d_acc,
+                                           const int numCars,
+                                           const int numLanes)
+{
+    // TODO: find someway to remove you
+    laneChanges.clear();
+
+    std::vector<int> h_offsets;
+    std::vector<int> h_vehicles;
+    std::vector<LaneChange> h_slotChanges;
+
+    if (h_offsets.empty()) {
+        h_offsets.resize(numLanes + 1);
+        h_vehicles.reserve(numCars);
+        h_slotChanges.resize(numCars);
+    }
+
+    h_vehicles.clear();
+    h_offsets[0] = 0;
+    for (int l = 0; l < numLanes; ++l) {
+        const std::vector<int>& v = lanes[l].vehicles;
+        h_vehicles.insert(h_vehicles.end(), v.begin(), v.end());
+        h_offsets[l + 1] = static_cast<int>(h_vehicles.size());
+    }
+    const int numSlots = static_cast<int>(h_vehicles.size());
+
+    uint8_t* d_lane;
+    int *d_laneOffsets, *d_laneVehicles;
+    cudaCheck(
+        cudaMalloc(reinterpret_cast<void**>(&d_lane), numCars * sizeof(int)));
+    cudaCheck(cudaMalloc(reinterpret_cast<void**>(&d_laneOffsets),
+                         (numLanes + 1) * sizeof(int)));
+    cudaCheck(cudaMalloc(reinterpret_cast<void**>(&d_laneVehicles),
+                         numSlots * sizeof(int)));
+    cudaCheck(cudaMemcpy(
+        d_lane, cars.lane, numCars * sizeof(uint8_t), cudaMemcpyHostToDevice));
+    cudaCheck(cudaMemcpy(d_laneOffsets,
+                         h_offsets.data(),
+                         (numLanes + 1) * sizeof(int),
+                         cudaMemcpyHostToDevice));
+    cudaCheck(cudaMemcpy(d_laneVehicles,
+                         h_vehicles.data(),
+                         numSlots * sizeof(int),
+                         cudaMemcpyHostToDevice));
+
+    if (numSlots > 0) {
+        const int threads = 256;
+        const int blocks = (numSlots + threads - 1) / threads;
+
+        LaneChange* d_slotChanges;
+        cudaCheck(cudaMalloc(reinterpret_cast<void**>(&d_slotChanges),
+                             numSlots * sizeof(LaneChange)));
+        GpuAlgo::decide_lane_changes_kernel<<<blocks, threads>>>(d_pos,
+                                                                 d_vel,
+                                                                 d_acc,
+                                                                 d_lane,
+                                                                 d_laneOffsets,
+                                                                 d_laneVehicles,
+                                                                 numLanes,
+                                                                 numSlots,
+                                                                 numCars,
+                                                                 d_slotChanges);
+
+        cudaCheck(cudaDeviceSynchronize());
+        cudaCheck(cudaMemcpy(h_slotChanges.data(),
+                             d_slotChanges,
+                             numSlots * sizeof(LaneChange),
+                             cudaMemcpyDeviceToHost));
+
+        for (int i = 0; i < numSlots; ++i) {
+
+            if (h_slotChanges[i].vehicle >= 0) {
+                laneChanges.push_back(h_slotChanges[i]);
+            }
+        }
+        cudaFree(d_slotChanges);
+    }
+
+    cudaFree(d_lane);
+    cudaFree(d_laneOffsets);
+    cudaFree(d_laneVehicles);
+}
