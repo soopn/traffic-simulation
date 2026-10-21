@@ -370,7 +370,7 @@ __host__ void GpuAlgo::apply_lane_changes(std::vector<LaneChange>& laneChanges,
 __global__ void GpuAlgo::decide_lane_changes_kernel(const double* pos,
                                                     const double* vel,
                                                     const double* acc,
-                                                    const uint8_t* lane,
+                                                    const uint32_t* lane,
                                                     const int* laneOffsets,
                                                     const int* laneVehicles,
                                                     int numLanes,
@@ -460,16 +460,16 @@ __host__ void GpuAlgo::decide_lane_changes(CarState& cars,
     }
     const int numSlots = static_cast<int>(h_vehicles.size());
 
-    uint8_t* d_lane;
+    uint32_t* d_lane;
     int *d_laneOffsets, *d_laneVehicles;
-    cudaCheck(
-        cudaMalloc(reinterpret_cast<void**>(&d_lane), numCars * sizeof(int)));
+    cudaCheck(cudaMalloc(reinterpret_cast<void**>(&d_lane),
+                         numCars * sizeof(uint32_t)));
     cudaCheck(cudaMalloc(reinterpret_cast<void**>(&d_laneOffsets),
                          (numLanes + 1) * sizeof(int)));
     cudaCheck(cudaMalloc(reinterpret_cast<void**>(&d_laneVehicles),
                          numSlots * sizeof(int)));
     cudaCheck(cudaMemcpy(
-        d_lane, cars.lane, numCars * sizeof(uint8_t), cudaMemcpyHostToDevice));
+        d_lane, cars.lane, numCars * sizeof(uint32_t), cudaMemcpyHostToDevice));
     cudaCheck(cudaMemcpy(d_laneOffsets,
                          h_offsets.data(),
                          (numLanes + 1) * sizeof(int),

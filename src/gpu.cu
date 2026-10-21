@@ -189,8 +189,8 @@ CarState init_cars(const Arguments& args)
     cars.acceleration = static_cast<double*>(aligned_alloc(
         ALIGN, Common::round_to(args.numCars * sizeof(double), ALIGN)));
 
-    cars.lane = static_cast<uint8_t*>(
-        malloc(Common::round_to(args.numCars * sizeof(uint8_t), ALIGN)));
+    cars.lane = static_cast<uint32_t*>(
+        malloc(Common::round_to(args.numCars * sizeof(uint32_t), ALIGN)));
 
     for (int i = 0; i < args.numCars; ++i) {
         cars.position[i] = 100.0 * i;
@@ -438,7 +438,6 @@ void main_loop(const Arguments& args,
                dim3 blocksPerGrid,
                dim3 threadsPerBlock)
 {
-
     cudaCheck(cudaMemcpy(d_pos,
                          cars.position,
                          sizeof(double) * args.numCars,

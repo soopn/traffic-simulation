@@ -9,9 +9,8 @@ struct CarState
     double* velocity;
     double* acceleration;
 
-    uint8_t* lane;
+    uint32_t* lane;
 
-    // BUG: segfaults when called but only with nvcc?
     ~CarState()
     {
         std::free((double*)this->position);
