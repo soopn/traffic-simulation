@@ -1,25 +1,19 @@
 #include "CarState.hpp"
 #include "GpuAlgo.cuh"
 #include "Model.hpp"
+#include <cmath>
 #include <cstdio>
 #include <vector>
 
-const double LANE_CHANGE_THRESHOLD = 0.2;
-
-#define cudaCheck(expr)                                                        \
-    do {                                                                       \
-        cudaError_t e = (expr);                                                \
-        if (e != cudaSuccess) {                                                \
-            fprintf(stderr,                                                    \
-                    "CUDA error: %s (%s:%d)\n",                                \
-                    cudaGetErrorString(e),                                     \
-                    __FILE__,                                                  \
-                    __LINE__);                                                 \
-            abort();                                                           \
-        }                                                                      \
-    } while (false)
+constexpr double LANE_CHANGE_THRESHOLD = 0.2;
+constexpr int BLOCK_THREADS = 256;
 
 namespace { // Anonymous namespace for hidden functions
+
+inline int blocks_for(int n)
+{
+    return (n + BLOCK_THREADS - 1) / BLOCK_THREADS;
+}
 
 __device__ __forceinline__ double model_desired_gap(double velocity,
                                                     double deltaVelocity)
@@ -117,37 +111,36 @@ __device__ Neighbours target_neighbours(const int* laneVehicles,
         else
             hi = mid;
     }
+
     Neighbours nb;
     nb.leader = (lo < end) ? laneVehicles[lo] : -1;
     nb.follower = (lo > begin) ? laneVehicles[lo - 1] : -1;
     return nb;
 }
 
-/**
- * @brief helper to get the position of the car basd on its ID
- * non-valid indexes (relative to the lane size n) are padded with INFINITY
- *
- * @param carId desired car id
- * @param pos array of all positions of vehicles in the program
- * @param n number of cars in the lane
- */
-__device__ __forceinline__ double get_position(int car, const double* pos)
+__device__ __forceinline__ bool
+key_less(int a, int b, const uint32_t* lane, const double* pos)
 {
-    return (car < 0) ? INFINITY : pos[car]; // #include <math_constants.h>
+    if (a < 0)
+        return false;
+    if (b < 0)
+        return true;
+
+    uint32_t la = lane[a];
+    uint32_t lb = lane[b];
+    if (la != lb)
+        return la < lb;
+
+    double pa = pos[a];
+    double pb = pos[b];
+    if (pa != pb)
+        return pa < pb;
+
+    return a < b;
 }
 
-/**
- * @brief kernel to launch bitonic sort on pairs of elements in the array
- *
- * @param cars array of all car ids in the lane
- * @param pos array of all car positions in the program
- * @param number of cars in lane
- * @param j index to get the partnering pair
- * @param k index for the direction of this thread's bitonic sequence
- */
-
-__global__ void
-bitonic_sort_kernel(int* cars, const double* pos, int n, int j, int k)
+__global__ void bitonic_sort_kernel(
+    int* ids, const uint32_t* lane, const double* pos, int n, int j, int k)
 {
     int i = blockIdx.x * blockDim.x + threadIdx.x;
     if (i >= n)
@@ -157,249 +150,91 @@ bitonic_sort_kernel(int* cars, const double* pos, int n, int j, int k)
     if (partner <= i || partner >= n)
         return;
 
-    int ci = cars[i];
-    int cp = cars[partner];
-    double pi = get_position(ci, pos);
-    double pp = get_position(cp, pos);
+    int ci = ids[i];
+    int cp = ids[partner];
 
     bool ascending = ((i & k) == 0);
-    bool swap = ascending ? (pi > pp) : (pi < pp);
+    bool swap =
+        ascending ? key_less(cp, ci, lane, pos) : key_less(ci, cp, lane, pos);
 
     if (swap) {
-        cars[i] = cp;
-        cars[partner] = ci;
+        ids[i] = cp;
+        ids[partner] = ci;
     }
 }
 
 } // namespace
 
-/**
- * @brief kernel to update all the cars' states in the program
- *
- * @param x read only array of all car positions in the program
- * @param v read only array of all car velocities in the program
- * @param a read only array of all car accelerations in the program
- * @param x_out output array for the new updated positions of all cars
- * @param v_out output array for the new updated velocities of all cars
- * @param dt global change in time every timestep
- */
-__global__ void GpuAlgo::update_car_x_v(const double* x,
-                                        const double* v,
-                                        const double* a,
-                                        double* x_out,
-                                        double* v_out,
-                                        const double dt)
+__global__ void GpuAlgo::update_car_x_v(
+    double* x, double* v, const double* a, const double dt, int numCars)
 {
     int gid = blockDim.x * blockIdx.x + threadIdx.x;
+    if (gid >= numCars)
+        return;
 
-    double velocity = v[gid];
-
-    velocity += a[gid] * dt;
+    double velocity = v[gid] + a[gid] * dt;
 
     if (velocity < 0.0) {
         velocity = 0.0;
     }
 
-    x_out[gid] = x[gid] + velocity * dt;
-    v_out[gid] = velocity;
+    x[gid] += velocity * dt;
+    v[gid] = velocity;
 }
 
-__global__ void GpuAlgo::update_car_a(const int* lanes,
+__global__ void GpuAlgo::update_car_a(const int* sortedIds,
                                       const int* laneOffsets,
-                                      const int* laneSizes,
+                                      const uint32_t* lane,
                                       const double* pos,
                                       const double* vel,
                                       double* acc,
-                                      int numLanes)
+                                      int numCars)
 {
-    int laneId = blockIdx.y;
-    int k = blockIdx.x * blockDim.x + threadIdx.x;
-
-    if (laneId >= numLanes || k >= laneSizes[laneId])
+    int tid = blockIdx.x * blockDim.x + threadIdx.x;
+    if (tid >= numCars)
         return;
 
-    int idx = laneOffsets[laneId] + k;
-    int car = lanes[idx];
+    int car = sortedIds[tid];
+    int laneEnd = laneOffsets[lane[car] + 1];
 
-    int leader = (k + 1 < laneSizes[laneId]) ? lanes[idx + 1] : -1;
+    int leader = (tid + 1 < laneEnd) ? sortedIds[tid + 1] : -1;
 
     acc[car] = idm_acceleration(pos, vel, car, leader);
 }
 
-__host__ void GpuAlgo::bitonic_sort(int* d_cars, const double* d_pos, int n)
-{
-    constexpr int THREADS = 256;
-    int blocks = (n + THREADS - 1) / THREADS;
-
-    // size of the bitonic sequence being constructed.
-    for (int k = 2; k <= n; k *= 2) {
-
-        // distance between the elements being compared.
-        for (int j = k / 2; j > 0; j /= 2) {
-            bitonic_sort_kernel<<<blocks, THREADS>>>(d_cars, d_pos, n, j, k);
-        }
-    }
-}
-
-/**
- * @brief helper to pad the input array and launch cuda kernels
- *
- * @param inCars array of all car ids in the lane
- * @param inPos array of all car positions in the program
- * @param output array to store sorted cars within lane
- * @param n lane size
- */
-__host__ bool GpuAlgo::cuda_bitonic_sort(
-    const int* inCars, const double* inPos, int total_cars, int* outCars, int n)
-{
-    if (n <= 0 || total_cars <= 0 || !inCars || !inPos || !outCars)
-        return false;
-
-    int padded_n = 1;
-    while (padded_n < n) {
-        if (padded_n > std::numeric_limits<int>::max() / 2)
-            return false;
-        padded_n <<= 1;
-    }
-
-    std::vector<int> h_cars(padded_n, -1); // -1 = padding sentinel
-    std::copy(inCars, inCars + n, h_cars.begin());
-
-    int* d_cars;
-    double* d_pos;
-    cudaCheck(cudaMalloc(&d_cars, padded_n * sizeof(int)));
-    cudaCheck(cudaMalloc(&d_pos, total_cars * sizeof(double)));
-
-    cudaCheck(cudaMemcpy(
-        d_cars, h_cars.data(), padded_n * sizeof(int), cudaMemcpyHostToDevice));
-    cudaCheck(cudaMemcpy(
-        d_pos, inPos, total_cars * sizeof(double), cudaMemcpyHostToDevice));
-
-    bitonic_sort(d_cars, d_pos, padded_n);
-
-    cudaCheck(cudaDeviceSynchronize());
-
-    cudaCheck(
-        cudaMemcpy(outCars, d_cars, n * sizeof(int), cudaMemcpyDeviceToHost));
-
-    cudaFree(d_cars);
-    cudaFree(d_pos);
-    return true;
-}
-
-__global__ void GpuAlgo::apply_lane_changes_kernel(
-    const LaneChange* laneChanges, int numChanges, int* carLanes)
-{
-    int t = blockIdx.x * blockDim.x + threadIdx.x;
-    if (t >= numChanges)
-        return;
-
-    const LaneChange change = laneChanges[t];
-
-    // swap but lock on mutex for safety
-    atomicCAS(&carLanes[change.vehicle], change.from, change.to);
-}
-
-// TODO: remove the copying boilerplate after we refactor the whole fucking
-// thing to cstyle arrays
-__host__ void GpuAlgo::apply_lane_changes(std::vector<LaneChange>& laneChanges,
-                                          size_t numCars,
-                                          std::vector<Lane>& lanes,
-                                          CarState& cars)
-{
-    std::vector<int> carLane(numCars);
-
-    for (size_t i = 0; i < numCars; ++i) {
-        carLane[i] = static_cast<int>(cars.lane[i]);
-    }
-
-    int* d_carLane;
-    LaneChange* d_laneChanges;
-
-    cudaCheck(cudaMalloc(reinterpret_cast<void**>(&d_carLane),
-                         numCars * sizeof(int)));
-    cudaCheck(cudaMemcpy(d_carLane,
-                         carLane.data(),
-                         numCars * sizeof(int),
-                         cudaMemcpyHostToDevice));
-
-    if (!laneChanges.empty()) {
-        cudaCheck(cudaMalloc(reinterpret_cast<void**>(&d_laneChanges),
-                             laneChanges.size() * sizeof(LaneChange)));
-
-        cudaCheck(cudaMemcpy(d_laneChanges,
-                             laneChanges.data(),
-                             laneChanges.size() * sizeof(LaneChange),
-                             cudaMemcpyHostToDevice));
-
-        // TODO: could likely be a #define
-        int threads = 256;
-        int blocks =
-            (static_cast<int>(laneChanges.size()) + threads - 1) / threads;
-
-        GpuAlgo::apply_lane_changes_kernel<<<blocks, threads>>>(
-            d_laneChanges, static_cast<int>(laneChanges.size()), d_carLane);
-        cudaCheck(cudaDeviceSynchronize());
-    }
-
-    // copy updated lane assignments back
-    cudaCheck(cudaMemcpy(carLane.data(),
-                         d_carLane,
-                         numCars * sizeof(int),
-                         cudaMemcpyDeviceToHost));
-
-    // copy all lane lookups back
-    for (size_t i = 0; i < numCars; ++i) {
-        cars.lane[i] = static_cast<uint8_t>(carLane[i]);
-    }
-
-    cudaFree(d_laneChanges);
-    cudaFree(d_carLane);
-
-    // update lanes back
-    for (Lane& lane : lanes) {
-        lane.vehicles.clear();
-    }
-    for (size_t vehicle = 0; vehicle < numCars; ++vehicle) {
-        int laneId = carLane[vehicle];
-
-        lanes[laneId].vehicles.push_back(static_cast<int>(vehicle));
-    }
-}
-
 __global__ void GpuAlgo::decide_lane_changes_kernel(const double* pos,
                                                     const double* vel,
-                                                    const double* acc,
                                                     const uint32_t* lane,
                                                     const int* laneOffsets,
-                                                    const int* laneVehicles,
+                                                    const int* sortedIds,
                                                     int numLanes,
-                                                    int numSlots,
                                                     int numCars,
                                                     LaneChange* out)
 {
     int tid = blockIdx.x * blockDim.x + threadIdx.x;
-    if (tid >= numSlots)
+    if (tid >= numCars)
         return;
 
-    int vehicle = laneVehicles[tid];
-    int laneId = lane[vehicle];
+    int vehicle = sortedIds[tid];
+    int laneId = static_cast<int>(lane[vehicle]);
     int begin = laneOffsets[laneId];
     int end = laneOffsets[laneId + 1];
 
     Neighbours current;
-    current.leader = (tid + 1 < end) ? laneVehicles[tid + 1] : -1;
-    current.follower = (tid - 1 >= begin) ? laneVehicles[tid - 1] : -1;
+    current.leader = (tid + 1 < end) ? sortedIds[tid + 1] : -1;
+    current.follower = (tid - 1 >= begin) ? sortedIds[tid - 1] : -1;
 
     LaneChange result;
     result.vehicle = -1;
+    result.from = 0;
+    result.to = 0;
 
     for (int dir = -1; dir <= 1; dir += 2) {
         int targetLane = laneId + dir;
         if (targetLane < 0 || targetLane >= numLanes)
             continue;
 
-        Neighbours target = target_neighbours(laneVehicles,
+        Neighbours target = target_neighbours(sortedIds,
                                               laneOffsets[targetLane],
                                               laneOffsets[targetLane + 1],
                                               pos,
@@ -429,90 +264,183 @@ __global__ void GpuAlgo::decide_lane_changes_kernel(const double* pos,
     out[tid] = result;
 }
 
-__host__ void GpuAlgo::decide_lane_changes(CarState& cars,
-                                           std::vector<Lane>& lanes,
-                                           std::vector<LaneChange>& laneChanges,
-                                           const double* d_pos,
-                                           const double* d_vel,
-                                           const double* d_acc,
-                                           const int numCars,
-                                           const int numLanes)
+__global__ void GpuAlgo::apply_lane_changes_kernel(const LaneChange* changes,
+                                                   int numSlots,
+                                                   uint32_t* carLanes)
 {
-    // TODO: find someway to remove you
-    laneChanges.clear();
+    int t = blockIdx.x * blockDim.x + threadIdx.x;
+    if (t >= numSlots)
+        return;
 
-    std::vector<int> h_offsets;
-    std::vector<int> h_vehicles;
-    std::vector<LaneChange> h_slotChanges;
+    const LaneChange change = changes[t];
+    if (change.vehicle < 0)
+        return;
 
-    if (h_offsets.empty()) {
-        h_offsets.resize(numLanes + 1);
-        h_vehicles.reserve(numCars);
-        h_slotChanges.resize(numCars);
+    carLanes[change.vehicle] = static_cast<uint32_t>(change.to);
+}
+
+__global__ void GpuAlgo::compute_lane_offsets_kernel(const int* sortedIds,
+                                                     const uint32_t* lane,
+                                                     int numCars,
+                                                     int numLanes,
+                                                     int* laneOffsets)
+{
+    int l = blockIdx.x * blockDim.x + threadIdx.x;
+    if (l > numLanes)
+        return;
+
+    int lo = 0, hi = numCars;
+    while (lo < hi) {
+        int mid = (lo + hi) >> 1;
+        if (static_cast<int>(lane[sortedIds[mid]]) < l)
+            lo = mid + 1;
+        else
+            hi = mid;
     }
+    laneOffsets[l] = lo;
+}
 
-    h_vehicles.clear();
-    h_offsets[0] = 0;
-    for (int l = 0; l < numLanes; ++l) {
-        const std::vector<int>& v = lanes[l].vehicles;
-        h_vehicles.insert(h_vehicles.end(), v.begin(), v.end());
-        h_offsets[l + 1] = static_cast<int>(h_vehicles.size());
-    }
-    const int numSlots = static_cast<int>(h_vehicles.size());
+GpuAlgo::GpuState GpuAlgo::initialise(int numCars, int numLanes)
+{
+    GpuState s;
+    s.numCars = numCars;
+    s.numLanes = numLanes;
 
-    uint32_t* d_lane;
-    int *d_laneOffsets, *d_laneVehicles;
-    cudaCheck(cudaMalloc(reinterpret_cast<void**>(&d_lane),
-                         numCars * sizeof(uint32_t)));
-    cudaCheck(cudaMalloc(reinterpret_cast<void**>(&d_laneOffsets),
-                         (numLanes + 1) * sizeof(int)));
-    cudaCheck(cudaMalloc(reinterpret_cast<void**>(&d_laneVehicles),
-                         numSlots * sizeof(int)));
+    // padding for bitonic sort implementation
+    s.paddedCarsSize = 1;
+    while (s.paddedCarsSize < numCars)
+        s.paddedCarsSize <<= 1;
+
+    cudaCheck(cudaMalloc(&s.pos, numCars * sizeof(double)));
+    cudaCheck(cudaMalloc(&s.vel, numCars * sizeof(double)));
+    cudaCheck(cudaMalloc(&s.acc, numCars * sizeof(double)));
+    cudaCheck(cudaMalloc(&s.lane, numCars * sizeof(uint32_t)));
+
+    cudaCheck(cudaMalloc(&s.sortedIds, s.paddedCarsSize * sizeof(int)));
+    cudaCheck(cudaMalloc(&s.laneOffsets, (numLanes + 1) * sizeof(int)));
+    cudaCheck(cudaMalloc(&s.changes, numCars * sizeof(LaneChange)));
+
+    return s;
+}
+
+void GpuAlgo::free(GpuState& s)
+{
+    cudaFree(s.pos);
+    cudaFree(s.vel);
+    cudaFree(s.acc);
+    cudaFree(s.lane);
+    cudaFree(s.sortedIds);
+    cudaFree(s.laneOffsets);
+    cudaFree(s.changes);
+}
+
+__host__ void GpuAlgo::to_device(GpuState& s, const CarState& cars)
+{
+    const size_t n = s.numCars;
+
     cudaCheck(cudaMemcpy(
-        d_lane, cars.lane, numCars * sizeof(uint32_t), cudaMemcpyHostToDevice));
-    cudaCheck(cudaMemcpy(d_laneOffsets,
-                         h_offsets.data(),
-                         (numLanes + 1) * sizeof(int),
+        s.pos, cars.position, n * sizeof(double), cudaMemcpyHostToDevice));
+    cudaCheck(cudaMemcpy(
+        s.vel, cars.velocity, n * sizeof(double), cudaMemcpyHostToDevice));
+    cudaCheck(cudaMemcpy(
+        s.acc, cars.acceleration, n * sizeof(double), cudaMemcpyHostToDevice));
+    cudaCheck(cudaMemcpy(
+        s.lane, cars.lane, n * sizeof(uint32_t), cudaMemcpyHostToDevice));
+
+    // pad out to power of 2 but fill with -1 indices
+    int* ids = static_cast<int*>(malloc(sizeof(int) * s.paddedCarsSize));
+    memset(reinterpret_cast<void*>(ids), -1, s.paddedCarsSize * sizeof(int));
+    for (int i = 0; i < s.numCars; ++i) {
+        ids[i] = i;
+    }
+
+    cudaCheck(cudaMemcpy(s.sortedIds,
+                         ids,
+                         s.paddedCarsSize * sizeof(int),
                          cudaMemcpyHostToDevice));
-    cudaCheck(cudaMemcpy(d_laneVehicles,
-                         h_vehicles.data(),
-                         numSlots * sizeof(int),
-                         cudaMemcpyHostToDevice));
 
-    if (numSlots > 0) {
-        const int threads = 256;
-        const int blocks = (numSlots + threads - 1) / threads;
+    sort_lanes(s);
 
-        LaneChange* d_slotChanges;
-        cudaCheck(cudaMalloc(reinterpret_cast<void**>(&d_slotChanges),
-                             numSlots * sizeof(LaneChange)));
-        GpuAlgo::decide_lane_changes_kernel<<<blocks, threads>>>(d_pos,
-                                                                 d_vel,
-                                                                 d_acc,
-                                                                 d_lane,
-                                                                 d_laneOffsets,
-                                                                 d_laneVehicles,
-                                                                 numLanes,
-                                                                 numSlots,
-                                                                 numCars,
-                                                                 d_slotChanges);
+    // ensure synced before any kernels dispatched
+    cudaCheck(cudaDeviceSynchronize());
+}
 
-        cudaCheck(cudaDeviceSynchronize());
-        cudaCheck(cudaMemcpy(h_slotChanges.data(),
-                             d_slotChanges,
-                             numSlots * sizeof(LaneChange),
+__host__ void
+GpuAlgo::to_host(const GpuState& s, CarState& cars, std::vector<Lane>* lanes)
+{
+    const size_t n = s.numCars;
+
+    cudaCheck(cudaMemcpy(
+        cars.position, s.pos, n * sizeof(double), cudaMemcpyDeviceToHost));
+    cudaCheck(cudaMemcpy(
+        cars.velocity, s.vel, n * sizeof(double), cudaMemcpyDeviceToHost));
+    cudaCheck(cudaMemcpy(
+        cars.acceleration, s.acc, n * sizeof(double), cudaMemcpyDeviceToHost));
+    cudaCheck(cudaMemcpy(
+        cars.lane, s.lane, n * sizeof(uint32_t), cudaMemcpyDeviceToHost));
+
+    if (lanes) {
+        std::vector<int> ids(s.numCars);
+        std::vector<int> offsets(s.numLanes + 1);
+        cudaCheck(cudaMemcpy(ids.data(),
+                             s.sortedIds,
+                             s.numCars * sizeof(int),
+                             cudaMemcpyDeviceToHost));
+        cudaCheck(cudaMemcpy(offsets.data(),
+                             s.laneOffsets,
+                             (s.numLanes + 1) * sizeof(int),
                              cudaMemcpyDeviceToHost));
 
-        for (int i = 0; i < numSlots; ++i) {
-
-            if (h_slotChanges[i].vehicle >= 0) {
-                laneChanges.push_back(h_slotChanges[i]);
-            }
+        lanes->resize(s.numLanes);
+        for (int l = 0; l < s.numLanes; ++l) {
+            (*lanes)[l].vehicles.assign(ids.begin() + offsets[l],
+                                        ids.begin() + offsets[l + 1]);
         }
-        cudaFree(d_slotChanges);
+    }
+}
+
+__host__ void GpuAlgo::decide_lane_changes(GpuState& s)
+{
+    decide_lane_changes_kernel<<<blocks_for(s.numCars), BLOCK_THREADS>>>(
+        s.pos,
+        s.vel,
+        s.lane,
+        s.laneOffsets,
+        s.sortedIds,
+        s.numLanes,
+        s.numCars,
+        s.changes);
+}
+
+__host__ void GpuAlgo::apply_lane_changes(GpuState& s)
+{
+    apply_lane_changes_kernel<<<blocks_for(s.numCars), BLOCK_THREADS>>>(
+        s.changes, s.numCars, s.lane);
+}
+
+__host__ void GpuAlgo::sort_lanes(GpuState& s)
+{
+    const int n = s.paddedCarsSize;
+    const int blocks = blocks_for(n);
+
+    // size of the bitonic sequence being constructed
+    for (int k = 2; k <= n; k *= 2) {
+        // distance between the elements being compared
+        for (int j = k / 2; j > 0; j /= 2) {
+            bitonic_sort_kernel<<<blocks, BLOCK_THREADS>>>(
+                s.sortedIds, s.lane, s.pos, n, j, k);
+        }
     }
 
-    cudaFree(d_lane);
-    cudaFree(d_laneOffsets);
-    cudaFree(d_laneVehicles);
+    compute_lane_offsets_kernel<<<blocks_for(s.numLanes + 1), BLOCK_THREADS>>>(
+        s.sortedIds, s.lane, s.numCars, s.numLanes, s.laneOffsets);
+}
+
+__host__ void GpuAlgo::update_car_state(GpuState& s, double dt)
+{
+    update_car_a<<<blocks_for(s.numCars), BLOCK_THREADS>>>(
+        s.sortedIds, s.laneOffsets, s.lane, s.pos, s.vel, s.acc, s.numCars);
+
+    update_car_x_v<<<blocks_for(s.numCars), BLOCK_THREADS>>>(
+        s.pos, s.vel, s.acc, dt, s.numCars);
 }

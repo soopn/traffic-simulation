@@ -1,56 +1,92 @@
+#pragma once
+#include <cstdint>
+#include <vector>
+
 #include "CarState.hpp"
+
+// declare once here for implementation and main use
+#ifndef cudaCheck
+#    define cudaCheck(expr)                                                    \
+        do {                                                                   \
+            cudaError_t e = (expr);                                            \
+            if (e != cudaSuccess) {                                            \
+                fprintf(stderr,                                                \
+                        "CUDA error: %s (%s:%d)\n",                            \
+                        cudaGetErrorString(e),                                 \
+                        __FILE__,                                              \
+                        __LINE__);                                             \
+                abort();                                                       \
+            }                                                                  \
+        } while (false)
+#endif
+
 namespace GpuAlgo {
 
-__global__ void update_car_x_v(const double* x,
-                               const double* v,
-                               const double* a,
-                               double* x_out,
-                               double* v_out,
-                               const double dt);
+struct GpuState
+{
+    int numCars = 0;
+    int numLanes = 0;
 
-__host__ void bitonic_sort(int* d_cars, const double* d_pos, int n);
+    // bitonic sort works in powers of 2
+    int paddedCarsSize = 0;
 
-__host__ bool cuda_bitonic_sort(const int* inCars,
-                                const double* inPos,
-                                int total_cars,
-                                int* outCars,
-                                int n);
+    double* pos = nullptr;
+    double* vel = nullptr;
+    double* acc = nullptr;
+    uint32_t* lane = nullptr;
 
-__global__ void update_car_a(const int* lanes,
-                             const int* laneOffsets,
-                             const int* laneSizes,
-                             const double* pos,
-                             const double* vel,
-                             double* acc,
-                             int numLanes);
+    int* sortedIds = nullptr;
+    int* laneOffsets = nullptr;
+    LaneChange* changes = nullptr;
+};
 
-__global__ void apply_lane_changes_kernel(const LaneChange* laneChanges,
-                                          int numChanges,
-                                          int* carLanes);
+GpuState initialise(int numCars, int numLanes);
 
-__host__ void apply_lane_changes(std::vector<LaneChange>& laneChanges,
-                                 size_t numCars,
-                                 std::vector<Lane>& lanes,
-                                 CarState& cars);
+void free(GpuState& state);
 
+void to_device(GpuState& state, const CarState& cars);
+
+void to_host(const GpuState& state,
+             CarState& cars,
+             std::vector<Lane>* lanes = nullptr);
+
+__host__ void decide_lane_changes(GpuState& state);
+
+__host__ void apply_lane_changes(GpuState& state);
+
+__host__ void sort_lanes(GpuState& state);
+
+__host__ void update_car_state(GpuState& state, double dt);
+
+// TODO: kernels may not need to be exposed?
 __global__ void decide_lane_changes_kernel(const double* pos,
                                            const double* vel,
-                                           const double* acc,
                                            const uint32_t* lane,
                                            const int* laneOffsets,
-                                           const int* laneSizes,
+                                           const int* sortedIds,
                                            int numLanes,
-                                           int numSlots,
                                            int numCars,
                                            LaneChange* out);
 
-__host__ void decide_lane_changes(CarState& cars,
-                                  std::vector<Lane>& lanes,
-                                  std::vector<LaneChange>& laneChanges,
-                                  const double* d_pos,
-                                  const double* d_vel,
-                                  const double* d_acc,
-                                  const int numCars,
-                                  const int numLanes);
+__global__ void apply_lane_changes_kernel(const LaneChange* changes,
+                                          int numSlots,
+                                          uint32_t* carLanes);
+
+__global__ void compute_lane_offsets_kernel(const int* sortedIds,
+                                            const uint32_t* lane,
+                                            int numCars,
+                                            int numLanes,
+                                            int* laneOffsets);
+
+__global__ void update_car_a(const int* sortedIds,
+                             const int* laneOffsets,
+                             const uint32_t* lane,
+                             const double* pos,
+                             const double* vel,
+                             double* acc,
+                             int numCars);
+
+__global__ void update_car_x_v(
+    double* x, double* v, const double* a, const double dt, int numCars);
 
 } // namespace GpuAlgo
