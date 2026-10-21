@@ -3,7 +3,7 @@ NVCC = nvcc
 
 CFLAGS = -Wall -pedantic -Wextra -std=c++17 -O1
 PARALLELFLAGS = -fopenmp -mavx -mfma
-NVCCFLAGS = -Xcompiler="-mavx"
+NVCCFLAGS = # -Xcompiler="-mavx"
 
 SRCDIR = $(sort $(dir $(wildcard ./src/*/)))
 INCLUDEDIR = $(patsubst %,-I%,$(SRCDIR))
