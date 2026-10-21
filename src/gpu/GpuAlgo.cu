@@ -118,6 +118,11 @@ __device__ Neighbours target_neighbours(const int* laneVehicles,
     return nb;
 }
 
+/**
+ * @brief strict ordering used by the sort: (lane, position, id).
+ * Padding sentinels (id < 0) are greater than everything so they stay at the
+ * tail of the array. The id tie-break makes the order fully deterministic.
+ */
 __device__ __forceinline__ bool
 key_less(int a, int b, const uint32_t* lane, const double* pos)
 {
@@ -139,6 +144,18 @@ key_less(int a, int b, const uint32_t* lane, const double* pos)
     return a < b;
 }
 
+/**
+ * @brief one compare-exchange stage of the bitonic sort
+ *
+ * @note requires that the array is padded to a power of 2
+ *
+ * @param ids padded array of all car ids, -1 vals are padded indices
+ * @param lane lane of every car
+ * @param pos position of every car
+ * @param n padded length
+ * @param j distance between the elements being compared
+ * @param k size of the bitonic sequence being built
+ */
 __global__ void bitonic_sort_kernel(
     int* ids, const uint32_t* lane, const double* pos, int n, int j, int k)
 {
