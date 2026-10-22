@@ -7,6 +7,7 @@
 #include <string>
 #include <vector>
 #include <immintrin.h>
+#include <omp.h>
 
 #include "CsvWriter.hpp"
 #include "CarState.hpp"
@@ -20,7 +21,7 @@ const uint64_t END_TIME = 1000;
 
 // #define MERGESORT_IMPLEMENTATION
 // #define HEAPSORT_IMPLEMENTATION
-// #define WRITE_TO_CSV
+#define WRITE_TO_CSV
 
 const int NUM_CARS = 150;
 const int NUM_LANES = 4;
@@ -177,7 +178,9 @@ void write_car_data(CsvWriter& csv,
 
 void sort_lanes(std::vector<Lane>& lanes, const CarState& cars)
 {
-    for (auto& lane : lanes) {
+#pragma omp parallel for
+    for (size_t i = 0; i < lanes.size(); i++) {
+        Lane& lane = lanes[i];
         if (lane.vehicles.size() > 1) {
             // clang-format off
             #ifdef MERGESORT_IMPLEMENTATION
@@ -205,6 +208,7 @@ void decide_lane_changes(const Arguments& args,
                          std::vector<Lane>& lanes,
                          std::vector<LaneChange>& laneChanges)
 {
+#pragma omp parallel for
     for (int laneId = 0; laneId < args.numLanes; ++laneId) {
         const Lane& lane = lanes[laneId];
 
@@ -262,8 +266,9 @@ void update_car_state(const Arguments& args,
                       CarState& cars,
                       std::vector<Lane>& lanes)
 {
-    // calculate IDM acceleration
-    // INFO: omp overhead doesnt do well with n < 100 lanes
+// calculate IDM acceleration
+// INFO: omp overhead doesnt do well with n < 100 lanes
+#pragma omp parallel for
     for (int laneId = 0; laneId < args.numLanes; ++laneId) {
 
         const Lane& lane = lanes[laneId];
@@ -279,9 +284,10 @@ void update_car_state(const Arguments& args,
         }
     }
 
+    int end = args.numCars - (args.numCars % 4);
     // update velocities and positions
-    int i = 0;
-    for (; i + 3 < args.numCars; i += 4) {
+#pragma omp parallel for
+    for (int i = 0; i < end; i += 4) {
         // load 4 doubles each
         __m256d acceleration = _mm256_load_pd(cars.acceleration + i);
         __m256d velocity = _mm256_load_pd(cars.velocity + i);
@@ -300,8 +306,9 @@ void update_car_state(const Arguments& args,
         _mm256_store_pd(cars.position + i, position);
     }
 
-    // remainder
-    for (; i < args.numCars; ++i) {
+// remainder
+#pragma omp parallel for
+    for (int i = end; i < args.numCars; i++) {
         double velocity = cars.velocity[i];
         velocity += cars.acceleration[i] * dt;
 
@@ -322,6 +329,10 @@ void main_loop(const Arguments& args,
 
     decide_lane_changes(args, cars, lanes, laneChanges);
 
+    // NOTE: cant naive omp, we need to mutex on lanes[from] and lanes[to]
+    // #pragma omp parallel for
+    // for (size_t i = 0; i < laneChanges.size(); i++) {
+    // const LaneChange& change = laneChanges[i];
     for (const LaneChange& change : laneChanges) {
         apply_lane_changes(change, lanes, cars);
     }
