@@ -14,7 +14,7 @@
 #include "Common.hpp"
 #include "Model.hpp"
 
-#define ALIGN 64
+#define ALIGN 32
 
 const char* OUT_FILE = "output.csv";
 const uint64_t END_TIME = 1000;
